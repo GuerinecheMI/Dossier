@@ -6,7 +6,7 @@ import { go } from "../lib/router.js";
 import { poll, profile, refresh, state, subscribe } from "../lib/store.js";
 import { choice, dialog, guard, toast, toggle } from "../lib/ui.js";
 import { drawPost, marker } from "../lib/post.js";
-import { connect, connected, onPlug } from "../parts/connect.js";
+import { connect, connected, onPlug, ours } from "../parts/connect.js";
 import { auto, begin, change, headline, loadAuto, needs, onAuto, short, showForm, toCheck, waitingItems } from "../parts/dock.js";
 import { logo, score } from "../parts/job-bits.js";
 import { findJobs } from "../main.js";
@@ -27,14 +27,14 @@ export default {
       if (!state.has_profile) return { id: "new", say: "Let's make your resume.", lead: "Dossier reads your GitHub, your LinkedIn or an old resume. Then it finds jobs that fit and applies for you.", key: "Start", act: () => go("welcome") };
       if (reviewing && more) return review();
       const ready = waits.filter(toCheck), check = next.mode === "check" && !state.practice;
-      if (ready.length && ready.length === waits.length) return { id: "check", say: `${plenty(ready.length, "form")} ${ready.length === 1 ? "is" : "are"} ready for you.`, lead: "They're filled in, in your browser. Check each one, press submit there, then Next form.",
+      if (ready.length && ready.length === waits.length) return { id: "check", say: `${plenty(ready.length, "form")} ${ready.length === 1 ? "is" : "are"} ready for you.`, lead: "They're filled in and open. Check each one, press submit there, then Next form.",
         key: "Show me the first", act: () => showForm(ready[0]), under: run.some((r) => r.state !== "applied" && !needs(r.item)) && "More are being filled in.", side: "run" };
       if (waits.length) return { id: "needs", say: headline(waits[0]) + (/[?.]$/.test(headline(waits[0])) ? "" : "."), lead: waits[0].state === "questions" ? "Answer once, and Dossier uses it again whenever a form asks the same." : short(waits[0]) + ". It takes a minute.",
         key: waits[0].state === "questions" ? "Answer" : "See what to do", act: () => go("auto/" + waits[0].job_id), under: waits.length > 1 && `${plenty(waits.length - 1, "other")} ${waits.length === 2 ? "needs" : "need"} you too.`, side: run.length ? "run" : "pile" };
       if (next.on && run.some((r) => r.state !== "applied")) {
         if (!connected()) return { id: "plug", say: "Your browser isn't connected.", lead: `${plenty(run.filter((r) => r.state !== "applied").length, "application")} ${run.filter((r) => r.state !== "applied").length === 1 ? "is" : "are"} waiting. Dossier sends them as soon as your browser is open with the extension in it.`, key: "Connect my browser", act: guard(async () => { await connect(); draw(true); }), side: "run" };
         const now = run.find((r) => r.state === "filling" || r.state === "submitting");
-        return { id: "run", say: check ? "Filling in the forms." : now ? `Applying to ${company(now)}.` : "Applying.", lead: check ? "The first one comes up in your browser when it's ready." : "Leave your browser open. Dossier tells you when it needs you.", key: "Pause", quiet: true, act: guard(pause), meter: true, side: "run" };
+        return { id: "run", say: check ? "Filling in the forms." : now ? `Applying to ${company(now)}.` : "Applying.", lead: check ? (ours() ? "The first one comes up when it's ready." : "The first one comes up in your browser when it's ready.") : ours() ? "Dossier works in its own window, and tells you when it needs you." : "Leave your browser open. Dossier tells you when it needs you.", key: "Pause", quiet: true, act: guard(pause), meter: true, side: "run" };
       }
       if (more && !next.on) return { id: "go", say: `${plenty(more, "good match", "good matches")} ${more === 1 ? "is" : "are"} ready to go.`, lead: more === 1 ? "Dossier has a letter and a resume for it. You see both before anything is sent." : "Dossier has a letter and a resume for each. You see them all before anything is sent.",
         key: "Start applying", act: () => { reviewing = true; draw(true); }, under: next.total > more ? `${num(next.total - more)} more after these, ${next.daily} a day at most.` : "", side: "pile" };
@@ -53,7 +53,7 @@ export default {
       const chosen = next.jobs.filter((j) => !left_out.has(j.id)), n = chosen.length, daily = h("div", { class: "everyday" }, toggle({ label: "Keep going every day", hint: `Up to ${next.daily} a day, chosen the same way, without asking again`, checked: memory.get("everyday", next.every_day), onchange: (on) => memory.set("everyday", on) }));
       const check = mode() === "check" && !state.practice;
       const how = !state.practice && h("div", { class: "everyday" }, choice("How to apply", [{ value: "check", label: "I check and submit" }, { value: "send", label: "Send in the background" }], mode(), (v) => { memory.set("mode", v); draw(); }),
-        h("p", { class: "quiet" }, check ? "Each form opens in your browser, filled in. You look it over, press submit and go to the next." : "Dossier fills in and submits each form by itself. It asks you only when it has to."));
+        h("p", { class: "quiet" }, check ? "Each form opens in a tab, filled in. You look it over, press submit and go to the next." : "Dossier fills in and submits each form by itself. It asks you only when it has to."));
       return { id: "review", say: check ? (n ? `Dossier fills in ${n === 1 ? "this one" : `these ${num(n)}`}.` : "None chosen.") : n ? `${n === 1 ? "This one goes" : `These ${num(n)} go`} out.` : "None chosen.", lead: "Take out any you don't want. Press one to read what Dossier sends.",
         key: connected() ? (check ? (n === 1 ? "Open the form" : `Open ${num(n)} forms`) : n === 1 ? "Send it" : `Send ${num(n)} applications`) : "Connect my browser", off: !n, act: guard(connected() ? () => send(chosen) : async () => { await connect(); draw(true); }),
         back: () => { reviewing = false; draw(true); }, extra: [state.practice && h("p", { class: "quiet" }, "This is the practice copy, so nothing is really sent."), how, !check && aiNote(), !check && daily], side: "list" };
@@ -64,7 +64,7 @@ export default {
       const drop = next.jobs.filter((j) => left_out.has(j.id) && j.status === "ready").map((j) => j.id);
       const check = mode() === "check" && !state.practice;
       await post("/api/start", { ids: chosen.map((j) => j.id), drop, mode: mode(), every_day: !check && memory.get("everyday", next.every_day) });
-      if (check) begin();
+      if (check || ours()) begin();
       reviewing = false; left_out.clear();
       await Promise.all([load(), poll()]);
     }

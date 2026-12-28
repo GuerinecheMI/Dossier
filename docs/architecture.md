@@ -31,6 +31,7 @@ flowchart LR
 | `app/resume.py`, `app/pdf.py`, `app/docx.py` | A resume for each job. See [resumes.md](resumes.md) |
 | `app/apply.py`, `app/facts.py` | Which answer goes into which field. Plain functions |
 | `app/applyqueue.py` | The auto-apply queue, its limits and its off switch. See [auto-apply.md](auto-apply.md) |
+| `app/browser.py` | The app's own browser window. See [own-browser.md](own-browser.md) |
 | `app/finder.py`, `app/trail.py` | From a listing to its form. See [finding-forms.md](finding-forms.md) |
 | `app/writer.py`, `app/ai.py` | What an AI is asked and how its reply is checked, then who does the work. See [ai.md](ai.md) |
 | `app/newcomer.py`, `app/suggest.py` | The first run, and titles and regions that fit a profile |

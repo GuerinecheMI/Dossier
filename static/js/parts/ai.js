@@ -7,7 +7,7 @@ import { go } from "../lib/router.js";
 import { refresh, state } from "../lib/store.js";
 import { ask, field, guard, toast, toggle } from "../lib/ui.js";
 import { wrong } from "../screens/profile.js";
-import { onPlug, plug } from "./connect.js";
+import { onPlug, ours, plug } from "./connect.js";
 
 const AI = globalThis.DossierAI, { MODELS } = globalThis.DossierModels;
 const call = (path, body) => post("/api/ai/" + path, body);
@@ -77,7 +77,7 @@ export function aiSettings(first) {
   const size = (n) => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB";
   const model = (what, more) => guard(async () => { try { await AI.model(what, more); } finally { await see(); } });
   const downloaded = () => {
-    if (!plug.here) return line(false, "This one runs in Dossier's browser extension. Install it first, then come back here");
+    if (!plug.here) return line(false, ours() ? "This one runs in Dossier's own window. Open Dossier there to download it" : "This one runs in Dossier's browser extension. Install it first, then come back here");
     if (mine?.loading) return [h("progress", { class: "getting", max: mine.size, value: mine.have, "aria-label": "Download" }), h("div", { class: "acts" }, h("button", { class: "btn", "data-key": "stop", onclick: model("stop") }, "Pause"),
       h("p", { class: "quiet grow", role: "status" }, `${size(mine.have)} of ${size(mine.size)}. You can leave this page, but keep the browser open.`))];
     if (mine?.ready) return [line(true, `${MODELS[mine.which].name} is on this computer`), h("div", { class: "acts" }, !s.ai.writer && tryIt("The model"),

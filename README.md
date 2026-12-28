@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/python-3.9%2B-black.svg" alt="Python 3.9 or newer">
 </p>
 
-Dossier is a browser extension and a small program that runs on your own computer. It searches job sites and careers pages, scores every job against your profile, prepares a letter and a resume for the ones you like, and fills in the application form in your browser. You press submit, or let it send applications within limits you set.
+Dossier is a small program that runs on your own computer. It searches job sites and careers pages, scores every job against your profile, prepares a letter and a resume for the ones you like, and fills in the application forms in a browser window of its own. You press submit, or let it send applications within limits you set.
 
 There is no account and no subscription. Your profile, resumes and applications stay in one file on your computer.
 
@@ -23,7 +23,7 @@ There is no account and no subscription. Your profile, resumes and applications 
 - **Finds jobs.** It searches about 20 job sites and the careers pages of more than 130 companies, and you can add your own.
 - **Explains every score.** Each job gets 0 to 100 points, with the reasons listed next to it.
 - **Tailors your resume.** A PDF or Word resume and a letter for each job, made only from what your profile says.
-- **Fills in forms.** The browser extension fills in Greenhouse, Lever, Ashby and Workable forms, and many forms on other sites if you allow it.
+- **Fills in forms.** It opens its own browser tabs and fills in Greenhouse, Lever, Ashby and Workable forms, and many forms on other sites if you allow it. If you prefer your own browser, use the extension.
 - **Asks when it doesn't know.** A question it can't answer goes to you. Answer it once and it's used again.
 - **Starts from what you have.** Your profile comes from your GitHub page, LinkedIn's own PDF or an old resume.
 - **Works without AI.** AI is optional, and you choose which one.
@@ -39,7 +39,7 @@ Dossier is in beta. The current version is 0.2. Please read this before you rely
 - The automated tests cover scoring, resumes, form filling and sending, on **sample forms only**. No real application has been sent with it yet, so watch the first few closely.
 - In a measurement on 28 December 2026, 81% of 300 random listings led to a form without help. On saved copies of 56 real forms, it filled in 237 of 238 name, contact and resume fields, but only about half of all required fields. The rest were mostly opinions, experience and consent, which are yours to answer.
 - It's made for Windows first. It also runs on Linux and macOS with `run.sh`, without the desktop icon and automatic start.
-- The extension isn't in the Chrome Web Store. You load it from this folder.
+- The extension isn't in the Chrome Web Store. If you want to use it, you load it from this folder.
 
 ## Install
 
@@ -52,8 +52,9 @@ You need [Python 3.9 or newer](https://www.python.org/downloads/) and Chrome or 
    ```
 
 2. On Windows, double-click `setup.bat`. It adds a desktop icon and starts Dossier with Windows. On Linux or macOS, run `./run.sh`.
-3. Dossier opens at `http://127.0.0.1:8765` and helps you make your profile.
-4. For filling in forms, open `chrome://extensions`, turn on Developer mode, press **Load unpacked** and choose the `extension` folder. Dossier then connects with one press.
+3. Dossier opens in a window of its own and helps you make your profile. It uses the Chrome or Edge you already have, apart from your own tabs and sign-ins.
+
+That's all. To have forms filled in inside your everyday browser instead, open Settings, choose **My browser** and follow the three steps there.
 
 To look around first with invented data, run `python tests/demo.py`.
 
@@ -63,8 +64,8 @@ To look around first with invented data, run `python tests/demo.py`.
 
 ![A sample form, filled in, with a bar that lists the three questions left for the person](docs/images/form.png)
 
-- **I check and submit** is the default. The form opens in your browser, filled in, and nothing is sent until you press the site's own button.
-- **Send in the background** submits by itself on supported sites. It's off until you turn it on, has a daily limit, and never sends the same posting twice.
+- **I check and submit** is the default. The form opens in a tab, filled in, and nothing is sent until you press the site's own button.
+- **Send in the background** submits by itself on supported sites, also when you have no window open. It's off until you turn it on, has a daily limit, and never sends the same posting twice.
 
 Dossier doesn't solve CAPTCHAs, sign in for you, guess about visas or salary, tick consent boxes on its own, or automate LinkedIn and Indeed.
 
@@ -108,6 +109,7 @@ Contributions are welcome, and small ones count: a careers page that isn't read,
 |---|---|
 | [Architecture](docs/architecture.md) | Which file does what, and how a job moves through Dossier |
 | [Auto-apply](docs/auto-apply.md) | How the program and the extension talk to each other |
+| [The app's own browser](docs/own-browser.md) | How Dossier opens and runs its own tabs |
 | [Finding forms](docs/finding-forms.md) | From a listing to its form, and how that is measured |
 | [AI](docs/ai.md) | The choices, the guidelines and the checks |
 | [Resumes](docs/resumes.md) | Resumes and job matching |

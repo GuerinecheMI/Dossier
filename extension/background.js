@@ -821,7 +821,7 @@ async function ensureAlarm() {
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "poll") return tick(); });
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await ensureAlarm();
-  if (reason !== "install") return;
+  if (reason !== "install" || chrome.runtime.getManifest().version_name === "app") return;
   try { await fetch(SERVER, { signal: AbortSignal.timeout(5000) }); } catch { return; } // nothing to show while Dossier is stopped
   await chrome.tabs.create({ url: `${SERVER}/#/connect` });
 });

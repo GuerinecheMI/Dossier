@@ -32,6 +32,7 @@ There is nothing to build. After changing Python, restart. After changing the in
 | `node --test relay/worker.test.mjs` | The relay | Seconds |
 | `node tests/browser/test_extension.js` | The extension on sample forms | 3 to 7 minutes |
 | `node tests/browser/test_real_server.js` | The extension with the real program | 3 to 5 minutes |
+| `python tests/browser/own_browser.py` | The app with its own browser. Needs Chrome or Edge, and openssl | 5 minutes |
 | `node tests/browser/test_ai_settings.js` | The AI choices, with a tiny model | 1 minute |
 
 The first three run on every pull request. The browser tests need [Playwright](https://playwright.dev) with its Chromium:

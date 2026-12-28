@@ -1,6 +1,6 @@
 /* Connecting the browser extension. When it's installed, one press does it. Until then this shows the three steps. */
 import { h, icon, swap } from "../lib/dom.js";
-import { get } from "../lib/api.js";
+import { get, post, put } from "../lib/api.js";
 import { poll, state, subscribe } from "../lib/store.js";
 import { copy, dialog, guard, toast } from "../lib/ui.js";
 
@@ -19,6 +19,10 @@ addEventListener("message", (e) => {
 const say = (data) => postMessage(data, location.origin);
 say({ dossier: "hello" });
 export const onPlug = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+/* The app's own browser, where there is one: {name, running, error, used}. The browser release has none. */
+export const own = () => state.apply?.own || null;
+export const ours = () => !!own()?.used;
+export const openOurs = async () => { if (!ours()) await put("/api/apply/settings", { browser: "own" }); await post("/api/browser/open", {}); await poll(); };
 /* A practice copy has no extension and needs none, because nothing in it is ever sent. */
 export const connected = () => !!state.practice || !!state.apply?.extension_ok || plug.paired;
 
@@ -36,9 +40,10 @@ export function connector(done) {
   const draw = () => {
     if (!box.isConnected && box.dataset.seen) { off(); return; }
     if (connected()) { swap(box, h("p", { class: "joined good", role: "status" }, icon("check", 22), "Your browser is connected")); if (!over) { over = true; off(); done?.(); } return; }
+    const o = own(), offer = o && h("div", { class: "acts" }, h("button", { class: "btn key", onclick: guard(async () => { await openOurs(); draw(); }) }, `Use Dossier's own ${o.name} window`), h("p", { class: "quiet grow" }, o.error || "Nothing to install. Or connect the browser you use every day:"));
     if (plug.here) return swap(box, h("p", { class: "lead" }, "The extension is installed. One press connects it to Dossier."), h("button", { class: "btn key big", onclick: guard(async () => { await pair(); draw(); }) }, "Connect"));
     const folder = settings?.extension_path || "";
-    swap(box, h("ol", { class: "three" },
+    swap(box, offer, h("ol", { class: "three" },
       h("li", {}, h("div", {}, h("b", {}, "Open the extensions page"), h("p", { class: "quiet" }, "Paste this in the address bar. In Edge it's edge://extensions.")), h("button", { class: "btn", onclick: () => copy("chrome://extensions", "Copied. Paste it in the address bar") }, icon("copy", 18), "chrome://extensions")),
       h("li", {}, h("div", {}, h("b", {}, "Turn on Developer mode"), h("p", { class: "quiet" }, "It's a switch in the corner of that page."))),
       h("li", {}, h("div", {}, h("b", {}, "Press Load unpacked and choose this folder"), folder && h("p", { class: "quiet path" }, folder)), folder && h("button", { class: "btn", onclick: () => copy(folder, "Folder copied") }, icon("copy", 18), "Copy"))),

@@ -34,3 +34,22 @@ jobs:
         with:
           node-version: 22
       - run: node --test tests/cv/cv.test.mjs relay/worker.test.mjs
+
+  own-browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, browser: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' }
+          - { os: windows-latest, browser: 'C:/Program Files/Google/Chrome/Application/chrome.exe' }
+          - { os: macos-latest, browser: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }
+          - { os: ubuntu-latest, browser: /usr/bin/google-chrome, run: xvfb-run -a }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: ${{ matrix.run }} python tests/browser/own_browser.py "${{ matrix.browser }}"
+        shell: bash

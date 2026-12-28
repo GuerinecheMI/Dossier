@@ -9,6 +9,7 @@ import http.client
 import os
 import subprocess
 import sys
+import threading
 import time
 import webbrowser
 from pathlib import Path
@@ -16,6 +17,7 @@ from pathlib import Path
 if sys.version_info < (3, 9):
     sys.exit("Dossier needs Python 3.9 or newer. Get it from python.org")
 
+from app.browser import Own
 from app.db import Store
 from app.server import make_server
 
@@ -66,6 +68,19 @@ def stop(port):
         time.sleep(0.25)
 
 
+def show(port, address):
+    """Opens Dossier in its own browser window, or in the usual browser when that can't be."""
+    try:
+        con = http.client.HTTPConnection("127.0.0.1", port, timeout=100)
+        con.request("POST", "/api/browser/open", "{}", {"X-Dossier": "1"})
+        found = con.getresponse().status == 200
+        con.close()
+    except (OSError, http.client.HTTPException):
+        found = False
+    if not found:
+        webbrowser.open(address)
+
+
 def powershell(script):
     windowless = Path(sys.executable).with_name("pythonw.exe")
     env = {**os.environ, "DOSSIER_PY": str(windowless if windowless.exists() else sys.executable),
@@ -87,7 +102,7 @@ def install(port):
             time.sleep(0.25)
         else:
             sys.exit(f"Dossier didn't start. The reason should be in {HERE / 'data' / 'dossier.log'}")
-    webbrowser.open(f"http://127.0.0.1:{port}")
+    show(port, f"http://127.0.0.1:{port}")
     print("Dossier is running. You can close this window.")
 
 
@@ -114,20 +129,25 @@ def main():
     if running(args.port):
         print(f"Dossier is already running at {address}")
         if not args.no_browser:
-            webbrowser.open(address)
+            show(args.port, address)
         return
     try:
         server = make_server(Store(args.data), args.port)
     except OSError:
         sys.exit(f"Another program is using port {args.port}. Try: python dossier.py --port 8770")
-    server.app.start_timer()
+    app = server.app
+    app.browser = Own(app)
+    app.start_timer()
+    app.browser.watch()
     print(f"Dossier is running at {address}\nOnly this computer can reach it. Close this window to stop it.", flush=True)
     if not args.no_browser:
-        webbrowser.open(address)
+        threading.Thread(target=show, args=(args.port, address), daemon=True).start()  # it asks this server, which starts below
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        app.browser.quit()
 
 
 if __name__ == "__main__":

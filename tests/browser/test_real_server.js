@@ -52,7 +52,7 @@ async function world({ resume = true, ai = false, others = false } = {}) {
   const port = await freePort();
   const data = fs.mkdtempSync(path.join(os.tmpdir(), "dossier-data-"));
   const python = spawn(process.env.PYTHON || "python", [path.join(ROOT, "dossier.py"), "--port", String(port), "--data", data, "--no-browser"],
-    { cwd: ROOT, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+    { cwd: ROOT, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", DOSSIER_BROWSER: "none" } });
   let log = "";
   python.stdout.on("data", (d) => (log += d));
   python.stderr.on("data", (d) => (log += d));

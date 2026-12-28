@@ -16,7 +16,8 @@ from . import ai, apply, companies, core, writer
 from .core import Refused
 from .db import RESUME_FILE, now
 
-DEFAULTS = {"on": False, "pick": False, "others": False, "min_score": 70, "daily": 10, "mode": "check"}
+DEFAULTS = {"on": False, "pick": False, "others": False, "min_score": 70, "daily": 10, "mode": "check", "browser": "own"}
+BROWSERS = ("own", "mine")  # the app's own browser (browser.py), or the extension in the person's browser
 MODES = ("check", "send")  # the person checks and submits each form in front of them, or Dossier sends in the background
 MOST_DRAFTS, MOST_WAITING, MOST_OPEN = 8, 10, 5
 REASONS = ("check", "captcha", "login", "code", "closed", "no_form", "no_resume", "rejected", "too_slow", "tab_closed", "error")
@@ -44,7 +45,8 @@ def _clean_settings(saved):
     return {"on": saved.get("on") is True, "pick": saved.get("pick") is True, "others": saved.get("others") is True,
             "min_score": _number(saved.get("min_score"), 0, 100, DEFAULTS["min_score"]),
             "daily": _number(saved.get("daily"), 1, 50, DEFAULTS["daily"]),
-            "mode": saved.get("mode") if saved.get("mode") in MODES else DEFAULTS["mode"]}
+            "mode": saved.get("mode") if saved.get("mode") in MODES else DEFAULTS["mode"],
+            "browser": saved.get("browser") if saved.get("browser") in BROWSERS else DEFAULTS["browser"]}
 
 
 def settings(store):
@@ -59,9 +61,18 @@ def keep_settings(store, others, changes=None):
 
 def _save_settings(app, body):
     store = app.store
+    before = own_browser(app)
     keep_settings(store, store.get("settings") or {}, {k: body[k] for k in DEFAULTS if k in body})
+    if own_browser(app) != before:  # the other browser hasn't been heard from, or may do less
+        app.apply_seen, app.apply_others = None, own_browser(app)
     if not settings(store)["on"]:  # the kill switch: an open form goes back in line and its run stops working
         store.run("UPDATE applications SET state='queued', run='', updated_at=? WHERE state='filling'", (now(),))
+
+
+def own_browser(app):
+    """Whether the app's own browser does the applying. Without one, or when it can't start, the extension does."""
+    own = getattr(app, "browser", None)
+    return bool(own) and own.usable and settings(app.store)["browser"] == "own"
 
 
 def _boards(app):
@@ -280,6 +291,12 @@ def _pick(app, config):
 
 
 def _claim(app, body):
+    got = _next(app, body)
+    app.apply_answer = time.time(), got.get("why", "")
+    return got
+
+
+def _next(app, body):
     store, config = app.store, settings(app.store)
     app.apply_others = body.get("others") is True
 
@@ -630,7 +647,13 @@ def _listed(app):
 def _extension(app):
     seen = getattr(app, "apply_seen", None)
     return {"seen_at": datetime.fromtimestamp(seen, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if seen else "",
-            "ok": bool(seen) and time.time() - seen < SEEN_LIMIT, "others": bool(getattr(app, "apply_others", False))}
+            "ok": own_browser(app) or bool(seen) and time.time() - seen < SEEN_LIMIT, "others": bool(getattr(app, "apply_others", False))}
+
+
+def own_view(app):
+    """The app's own browser for the interface, or None where there is none."""
+    own = getattr(app, "browser", None)
+    return {**own.view(), "used": own_browser(app)} if own and own.path else None
 
 
 def _view(app):
@@ -639,7 +662,7 @@ def _view(app):
         item["questions"] = json.loads(item["questions"] or "[]")
     items.sort(key=lambda i: (i["state"] in WAITING, i["updated_at"] or "", i["job_id"]), reverse=True)
     return {"settings": settings(app.store), "sent_today": _sent_today(app.store), "extension": _extension(app),
-            "resume": resume_info(app), "items": items[:500]}
+            "resume": resume_info(app), "items": items[:500], "own": own_view(app)}
 
 
 def summary(app):
@@ -650,7 +673,7 @@ def summary(app):
         active = next((i for i in items if i["state"] in ("filling", "submitting")), None)
         return {"on": settings(app.store)["on"], "waiting": sum(i["state"] in WAITING for i in items),
                 "active": {k: active[k] for k in ("job_id", "title", "company")} if active else None,
-                "extension_ok": _extension(app)["ok"]}
+                "extension_ok": _extension(app)["ok"], "own": own_view(app)}
 
 
 # ---------- routes ----------
@@ -677,12 +700,15 @@ def api(app, method, path, body):
         raise Refused("Not found", 404)
 
 
-def ext(app, method, path, body):
+def ext(app, method, path, body, own=False):
+    """own: it comes from the app's own browser, not from the extension in the person's browser."""
     routes = {"next": _claim, "match": _match, "file": _send_file, "button": _button, "submitting": _submitting, "result": _result,
               "finished": _finished, "assist": _assist, "closed": _closed}
     handler = routes.get(path.removeprefix("/api/ext/apply/"))
     if method != "POST" or not handler:
         raise Refused("Not found", 404)
+    if handler is _claim and own != own_browser(app):  # one browser looks for work, so that forms don't open in the other
+        return {"task": None, "why": "elsewhere"}
     with app.store.lock:
         app.apply_seen = time.time()
         _tidy(app)

@@ -13,7 +13,7 @@ from .core import score_job
 FOLDERS = ("inbox", "shortlist", "ready", "applied", "interview", "offer", "rejected", "skipped")
 SENT = ("applied", "interview", "offer", "rejected")
 APPLY_STATES = ("queued", "filling", "submitting", "applied", "questions", "needs_you", "unsure")
-PRIVATE = ("token", "ai_keys")  # never in a backup, never taken from one, kept when one is restored
+PRIVATE = ("token", "token_own", "ai_keys")  # never in a backup, never taken from one, kept when one is restored
 RESUME_FILE = "resume.pdf"  # the PDF uploaded for auto-apply, next to the database
 SENT = ("applied", "interview", "offer", "rejected")
 BATCH = 50
@@ -224,7 +224,7 @@ class Store:
             raise ValueError("That file isn't a Dossier backup")
         with self.lock, self.con:  # one transaction: a bad file changes nothing
             for table, cols in TABLES.items():
-                self.con.execute(f"DELETE FROM {table}" + (" WHERE name NOT IN ('token','ai_keys')" if table == "store" else ""))
+                self.con.execute(f"DELETE FROM {table}" + (" WHERE name NOT IN ('token','token_own','ai_keys')" if table == "store" else ""))
                 for r in data["tables"].get(table, []):
                     if table == "store" and r.get("name") in PRIVATE:
                         continue
