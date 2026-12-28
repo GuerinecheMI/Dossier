@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- A made-up form shaped like Workable's: pictures with words inside them, options drawn as buttons whose words are only
+     named by aria-labelledby, a dropdown that can't be typed in, and other submit buttons around the real one. -->
+<meta charset="utf-8">
+<title>Network technician - Sample Co - Application</title>
+<body>
+<header><form role="search" onsubmit="return false"><button type="submit" data-ui="search">Search for jobs</button></form><a href="#">Log in / Sign up</a></header>
+<h1 id="title"></h1>
+<form id="form" novalidate></form>
+<script>
+"use strict";
+const svg = '<svg width="16" height="16" viewBox="0 0 20 20"><desc><p>SVGs not supported by this browser.</p></desc></svg>';
+const root = document.getElementById("form"), done = location.pathname.endsWith("/done"), chosen = {};
+document.getElementById("title").textContent = done ? "Thank you for your application" : "Network technician";
+const named = (id, label, inner, star = "*") => `<div><span><span><strong>${star}</strong></span><span><span id="${id}_label"><strong>${label}</strong></span></span></span>${inner}</div>`;
+const text = (id, label, type = "text") => `<div><label for="${id}">${label} *</label><input id="${id}" name="${id}" type="${type}" required></div>`;
+const radio = (id, i, words) => `<label role="presentation"><div role="radio" id="w_${id}${i}" aria-checked="false" aria-required="true" tabindex="0" aria-labelledby="${id}_label r_${id}${i}"><input type="radio" name="${id}" value="${100 + i}" aria-hidden="true" tabindex="-1" required style="position:absolute;opacity:0">${svg}</div><span id="r_${id}${i}">${words}</span></label>`;
+if (!done) {
+  root.innerHTML = text("firstname", "First name") + text("lastname", "Last name") + text("email", "Email", "email") + text("phone", "Phone", "tel")
+    + `<div><span><span id="photo_label"><strong>Photo</strong></span> (Optional)</span><div><label for="f1">${svg}</label><label role="button" for="f1" id="d1">Choose file</label><input id="f1" type="file" aria-labelledby="photo_label d1" accept=".png"></div></div>`
+    + `<div><span><strong>*</strong><span id="cv_label"><strong>Resume</strong></span></span><div><label for="f2">${svg}</label><label role="button" for="f2" id="d2">Choose file</label><input id="f2" name="resume" type="file" required aria-labelledby="cv_label d2" accept=".pdf"></div></div>`
+    + named("hours", "How many hours a week are you free?", `<fieldset role="radiogroup" aria-labelledby="hours_label">${["Up to 20", "Up to 40"].map((w, i) => radio("hours", i, w)).join("")}</fieldset>`)
+    + named("level", "Your English level", `<div data-ui="level"><label><div><input id="level_input" role="combobox" readonly aria-haspopup="listbox" aria-expanded="false" aria-controls="level_list" aria-labelledby="level_label" value="">${svg}</div></label><input name="level" required tabindex="-1" aria-hidden="true" style="opacity:0;position:absolute"></div>`)
+    + `<button type="submit" formnovalidate>Cancel</button><button type="submit" data-ui="apply-button">Submit application</button>`;
+  root.addEventListener("click", (e) => {
+    const r = e.target.closest("[role=radio]");
+    if (r) { for (const x of root.querySelectorAll(`[role=radio]`)) x.setAttribute("aria-checked", String(x === r)); chosen.hours = document.getElementById(r.id.replace("w_", "r_")).textContent; }
+  });
+  const box = document.getElementById("level_input"), shut = () => { document.getElementById("level_list")?.remove(); box.setAttribute("aria-expanded", "false"); };
+  box.addEventListener("click", () => {
+    if (box.getAttribute("aria-expanded") === "true") return shut();
+    const list = document.createElement("ul");
+    list.id = "level_list"; list.setAttribute("role", "listbox");
+    for (const w of ["B1", "B2", "C1"]) { const li = document.createElement("li"); li.setAttribute("role", "option"); li.textContent = w; li.onclick = () => { box.value = chosen.level = w; shut(); }; list.append(li); }
+    box.closest("[data-ui]").append(list);
+    box.setAttribute("aria-expanded", "true");
+  });
+  root.onsubmit = async (e) => {
+    e.preventDefault();
+    if (e.submitter.textContent === "Cancel") return;
+    const sent = { ...Object.fromEntries(new FormData(root)), ...chosen };
+    sent.resume = { name: sent.resume.name };
+    await fetch("/submit-log", { method: "POST", body: JSON.stringify(sent) });
+    location.href = location.pathname.replace(/\/apply\/?$/, "/done");
+  };
+}
+</script>
+</body>
+</html>

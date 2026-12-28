@@ -1,0 +1,10 @@
+name: An idea or a job site to add
+description: Something Dossier could do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help you, and why?
+    validations:
+      required: true

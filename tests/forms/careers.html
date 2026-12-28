@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- A made-up careers site of its own, with a plain form. The first part of the path picks a variant: /<variant>/<n> is the
+     job's page, /<variant>/<n>/apply its form. -->
+<meta charset="utf-8">
+<title>Careers at Sample Co</title>
+<style>body { font: 14px sans-serif; max-width: 640px; margin: 20px auto; } p { margin: 12px 0; } label { display: block; }</style>
+<body>
+<header><nav><a href="/login">Sign in</a> <a href="/jobs">Browse jobs</a></nav></header>
+<main id="root"></main>
+<script>
+"use strict";
+const [, variant, n, step] = location.pathname.split("/");
+const root = document.getElementById("root"), here = `/${variant}/${n}`, title = `Network technician ${n}`;
+const text = (label, name, attrs = "") => `<p><label for="${name}">${label}</label><input id="${name}" name="${name}" ${attrs}></p>`;
+if (step === "done") root.innerHTML = "<h1>Thank you for your application!</h1>";
+else if (step !== "apply") {
+  const way = {
+    popup: `<button id="go" type="button">Apply now</button>`, odd: `<button id="go" type="button">Count me in</button>`,
+    several: `<a href="${here}/apply">Apply now</a><h2>Similar jobs</h2><p>Welder <a href="/ok/99/apply">Apply now</a></p>`,
+    twice: `<a href="${here}/apply">Apply now</a><p>About us</p><a href="${here}/apply">Apply now</a><h2>Similar jobs</h2><p>Welder <a href="/ok/99/apply">Apply now</a></p><p>Baker <a href="/ok/98/apply">Apply now</a></p>`,
+    gate: `<form id="gate"><h2>Sign in to apply</h2>${text("Email", "email", 'type="email"')}${text("Password", "password", 'type="password"')}<button>Sign in</button></form>`,
+    none: "<p>Send a postcard to our office.</p>", ats: `<a href="https://jobs.lever.co/sample-co/00000000-0000-4000-8000-000000000077/apply">Apply for this job</a>`,
+    linkedin: `<a href="https://www.linkedin.com/jobs/view/1">Apply now</a>`,
+  }[variant] || `<a href="${here}/apply?utm_source=board" target="_blank">Apply for this position</a>`;
+  root.innerHTML = `<h1>${title}</h1><p>We look after networks.</p>${way}<p>Follow us</p>`;
+  const gate = document.getElementById("gate");
+  if (gate) gate.onsubmit = (e) => { e.preventDefault(); gate.outerHTML = `<a id="in" href="${here}/apply" target="_blank" rel="noopener noreferrer">Apply now</a>`; };
+  const go = document.getElementById("go");
+  if (go) go.onclick = () => (variant === "popup" ? window.open(`${here}/apply`) : (location.href = `${here}/apply`));
+} else if (variant === "account") root.innerHTML = `<h1>${title}</h1><h2>Create your account to apply</h2><form>${text("Email", "email", 'type="email"')}${text("Password", "password", 'type="password"')}<button>Create account</button></form>`;
+else {
+  const wrong = variant === "wrongjob" ? "Pastry chef" : title;
+  root.innerHTML = `<h1>${wrong}</h1><form id="form" novalidate>
+    ${text("Vorname *", "a1", "required")}${text("Nachname *", "a2", "required")}${text("E-Mail-Adresse *", "email", 'type="email" required')}
+    ${variant === "odd" ? text("Rufnummer *", "a4", 'type="tel" required') : ""}
+    <div style="position:absolute;left:-9999px"><label for="hp">Homepage</label><input id="hp" name="hp"></div>
+    <p><label for="cv">Lebenslauf (PDF) *</label><input id="cv" name="cv" type="file" accept=".pdf" required></p>
+    <p><label for="why">Why do you want to work with us? *</label><textarea id="why" name="why" required></textarea></p>
+    ${variant === "captcha" ? `<div id="box"><iframe title="reCAPTCHA" src="https://www.google.com/recaptcha/api2/anchor" width="304" height="78"></iframe></div>` : ""}
+    <button type="submit" ${variant === "captcha" ? "disabled" : ""}>Bewerbung absenden</button></form>`;
+  const form = document.getElementById("form");
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const sent = Object.fromEntries(new FormData(form));
+    sent.cv = { name: sent.cv.name };
+    await fetch("/submit-log", { method: "POST", body: JSON.stringify(sent) });
+    location.href = `${here}/done`;
+  };
+}
+</script>
+</body>
+</html>

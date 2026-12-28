@@ -1,0 +1,92 @@
+/* ---------- a folder: the tab on its top edge runs into the body with the same curve as the chosen row in Jobs ---------- */
+.ftab {
+  --flare: 10px; position: relative; display: inline-flex; align-items: center; gap: 9px; height: 38px; padding: 0 16px 0 18px; border-radius: 10px 10px 0 0; background: var(--fold, var(--sheet));
+  font: 600 15.5px/1 var(--din); white-space: nowrap; transition: background .14s;
+}
+.ftab .n { font-weight: 400; color: var(--quiet); }
+.ftab::after, .ftab::before { content: ""; position: absolute; bottom: 0; width: var(--flare); height: var(--flare); background: radial-gradient(circle at var(--at) 0, #0000 calc(var(--flare) - .5px), var(--fold, var(--sheet)) var(--flare)); }
+.ftab::after { left: 100%; --at: 100%; } .ftab::before { right: 100%; --at: 0; display: none; }
+
+/* ---------- the page ---------- */
+.screen.applications { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.appshead { display: flex; align-items: center; gap: 12px; padding: 20px 20px 16px; }
+.appshead h1 { margin-right: 14px; }
+.appshead .inline { margin: 0; width: 280px; }
+.appsbody { min-height: 0; min-width: 0; }
+.board { display: flex; gap: 14px; height: 100%; padding: 0 20px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: light-dark(#a9b1b7, #4c545a) transparent; }
+.folder { flex: 1 1 0; min-width: 222px; display: flex; flex-direction: column; min-height: 0; }
+.folder > .ftab, .folder > h2 { align-self: flex-start; flex: none; }
+.folder > h2 { font-size: 15.5px; line-height: 1; }
+.fbody { flex: 1; min-height: 0; border-radius: 0 var(--r3) 0 0; background: var(--fold, var(--sheet)); padding: 6px 6px 24px; transition: background .14s; }
+.loading .fbody { margin-top: 38px; }
+
+.appcard { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 11px; align-items: start; padding: 13px 6px 12px 10px; border-radius: 9px; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background .12s; }
+.appcard + .appcard::before { content: ""; position: absolute; top: 0; left: 59px; right: 10px; height: 1px; background: var(--line); }
+.appcard:hover, .appcard:focus-within { background: light-dark(#0b0d0e0a, #ffffff0d); }
+.appcard .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font: 600 15.5px/1.28 var(--din); text-decoration: none; overflow-wrap: anywhere; text-align: left; }
+.appcard .t::after { content: ""; position: absolute; inset: 0; border-radius: 9px; }
+.appcard .t:focus-visible { outline: none; } .appcard .t:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -2px; }
+.appcard .s { font-size: 13.5px; line-height: 1.4; color: var(--quiet); margin-top: 2px; display: flex; align-items: center; gap: 7px; min-width: 0; }
+.appcard .more { width: 32px; height: 32px; margin: -5px 0 0 -7px; z-index: 1; }
+.appcard .line { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding-right: 2px; min-height: 22px; }
+.news { display: flex; gap: 7px; font-size: 13.5px; line-height: 1.4; color: var(--quiet); text-decoration: none; margin-right: auto; min-width: 0; }
+.news .ic { margin-top: 1.5px; }
+.news.call { color: var(--text); font-weight: 600; }
+a.news { position: relative; z-index: 1; border-radius: 4px; } a.news span { text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; } a.news:hover span { text-decoration-color: currentColor; }
+.noted { color: var(--quiet); display: inline-grid; place-items: center; flex: none; }
+.appcard .btn { z-index: 1; height: 32px; padding: 0 11px; }
+.fbody .none { padding: 20px 14px; display: grid; gap: 14px; justify-items: start; color: var(--quiet); font-size: 14.5px; }
+.fbody .none .btn { color: var(--text); }
+
+/* Rejected stays shut until someone wants to see it. */
+.folder.shut { flex: none; min-width: 0; width: 54px; cursor: pointer; border-radius: 10px; }
+.shut .ftab { padding: 0 13px; min-width: 36px; justify-content: center; }
+.shut .fbody { display: flex; justify-content: center; padding-top: 20px; color: var(--quiet); }
+.shut .spine { writing-mode: vertical-rl; font: 600 15.5px/1 var(--din); }
+.folder.shut:hover { --fold: var(--raised); } .folder.shut:hover .spine { color: var(--text); }
+button.ftab { cursor: pointer; } button.ftab:focus-visible { outline-offset: -3px; } h2 button.ftab .ic { color: var(--quiet); }
+
+/* ---------- dragging ---------- */
+.slot { display: none; place-items: center; height: 58px; margin: 6px 4px 8px; border-radius: 9px; border: 2px dashed var(--edge); font: 600 14.5px/1 var(--din); text-align: center; }
+.dragging, .dragging * { cursor: grabbing !important; }
+.dragging .over { --fold: var(--raised); }
+.dragging .over .slot { display: grid; animation: in .14s; }
+.dragging .over .none { display: none; }
+.dragging .cannot { opacity: .45; }
+.appcard.from { opacity: .3; }
+.ghost { position: fixed; left: 0; top: 0; z-index: 70; margin: 0; pointer-events: none; background: light-dark(#fff, #3b4247); box-shadow: var(--shadow); list-style: none; will-change: transform; }
+
+/* ---------- the table ---------- */
+.astable { padding: 0 20px; }
+.tablebox { height: 100%; background: var(--sheet); border-radius: var(--r3) var(--r3) 0 0; }
+.tablebox table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.tablebox th { position: sticky; top: 0; z-index: 2; background: var(--sheet); text-align: left; padding: 6px 14px; border-bottom: 1px solid var(--line); font: 400 14.5px/1 var(--din); }
+.tablebox th button { display: inline-flex; align-items: center; gap: 5px; height: 36px; color: var(--quiet); border-radius: 4px; } .tablebox th button:hover, .tablebox th .on { color: var(--text); } .tablebox th .on { font-weight: 600; }
+.tablebox th .off { opacity: 0; } .tablebox th button:hover .off { opacity: .6; } .tablebox th .up { transform: rotate(180deg); }
+.tablebox td { padding: 11px 14px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+.tablebox tbody tr { cursor: pointer; } .tablebox tbody tr:hover { background: light-dark(#0b0d0e0a, #ffffff0a); }
+.tablebox .job { padding-left: 24px; } .tablebox td.job > div { display: flex; align-items: center; gap: 14px; }
+.tablebox .t { font: 600 15.5px/1.3 var(--din); text-decoration: none; } .tablebox .t:hover { text-decoration: underline; }
+.tablebox .s { font-size: 13.5px; line-height: 1.4; color: var(--quiet); display: block; } .tablebox .s.call { color: var(--text); width: fit-content; }
+.tablebox td b { font: 600 14.5px/1.4 var(--din); }
+.tablebox .under { display: none; } .tablebox .match { display: table-cell; }
+.tablebox .moved, .tablebox .match { white-space: nowrap; } .tablebox .do { width: 60px; }
+
+@media (max-width: 900px) {
+  .appshead { flex-wrap: wrap; padding: 14px 16px 12px; gap: 10px; } .appshead h1 { font-size: 26px; margin: 0; } .appshead .grow { display: none; }
+  .appshead .next { margin-left: auto; order: 1; } .appshead h1 { order: 0; } .appshead .inline { order: 2; flex: 1 1 0; width: auto; } .appshead .choice { order: 3; }
+  .board.one { flex-direction: column; gap: 0; padding: 0; overflow: hidden; }
+  .strip { flex: none; display: flex; overflow-x: auto; scrollbar-width: none; padding: 0 14px; position: relative; }
+  .strip .ftab { background: none; color: var(--quiet); padding: 0 13px; height: 42px; flex: none; } .strip .ftab::after { display: none; }
+  .strip [aria-selected="true"] { background: var(--sheet); color: var(--text); } .strip [aria-selected="true"]::after, .strip [aria-selected="true"]::before { display: block; }
+  .dragging .strip .over { background: var(--raised-hover); color: var(--text); }
+  .one .folder { min-width: 0; min-height: 0; } .one .fbody { border-radius: var(--r3) var(--r3) 0 0; padding-inline: 8px; }
+  .astable { padding: 0; } .tablebox { border-radius: 0; }
+  .tablebox .company, .tablebox th.company { display: none; } .tablebox .under { display: block; }
+  .tablebox .job { padding-left: 16px; }
+}
+@media (max-width: 760px) {
+  .tablebox .match, .tablebox .moved { display: none; } .tablebox td, .tablebox th { padding-inline: 8px; } .tablebox .stage { width: 34%; } .tablebox .do { width: 44px; } .tablebox td.job > div { gap: 10px; }
+}
+@media (min-width: 561px) and (max-width: 900px) { .appshead .next { order: 4; } }
+@media (max-width: 480px) { .appshead .choice span { font-size: 0; gap: 0; padding: 0 10px; } }

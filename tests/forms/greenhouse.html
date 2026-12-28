@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- A made-up form shaped like a new Greenhouse board: drawn by script, react-select-like dropdowns, file inputs behind
+     an Attach button, values held by the script and not by the page. The last part of the path picks a variant. -->
+<meta charset="utf-8">
+<title>Sample Co: Network technician</title>
+<style>
+  body { font: 14px sans-serif; max-width: 640px; margin: 20px auto; }
+  .field-wrapper { margin: 12px 0; } label.label, .upload-label { display: block; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .select__control { display: flex; border: 1px solid #999; padding: 4px; } .select__input { border: 0; min-width: 2px; }
+  .select__menu { border: 1px solid #999; max-height: 160px; overflow: auto; }
+  .trap { position: absolute; left: -9999px; }
+  .grecaptcha-badge { visibility: hidden; position: fixed; right: 0; bottom: 14px; width: 256px; height: 60px; }
+</style>
+<body>
+<main id="root">Loading...</main>
+<script>
+"use strict";
+const variant = window.VARIANT || location.pathname.split("/").pop();
+const $ = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+const state = {}, checks = [];
+
+function textField(id, label, { required = false, type = "text", area = false } = {}) {
+  const el = $(`<div class="field-wrapper"><label class="label" for="${id}">${label}${required ? '<span aria-hidden="true">*</span>' : ""}</label>
+    ${area ? `<textarea id="${id}" aria-required="${required}"></textarea>` : `<input id="${id}" type="${type}" aria-required="${required}" aria-invalid="false">`}
+    <p class="helper-text error" id="${id}-error" hidden></p></div>`);
+  state[id] = "";
+  el.querySelector("input,textarea").addEventListener("input", (e) => (state[id] = e.target.value));
+  checks.push(() => [id, required && !state[id]]);
+  return el;
+}
+
+// A dropdown that behaves like react-select: opens on ArrowDown or mouse down, keeps the choice itself.
+function select(id, label, options, { required = false, load = null } = {}) {
+  const el = $(`<div class="field-wrapper"><div class="select"><div class="select__container">
+    <label class="label select__label" id="${id}-label" for="${id}">${label}${required ? '<span aria-hidden="true">*</span>' : ""}</label>
+    <div class="select-shell"><div class="select__control"><div class="select__value-container">
+      <div class="select__placeholder">Select...</div>
+      <input class="select__input" id="${id}" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true"
+        aria-labelledby="${id}-label" aria-required="${required}" aria-invalid="false" autocomplete="off"></div></div></div>
+    ${required ? '<input required tabindex="-1" aria-hidden="true" class="requiredInput" style="opacity:0;position:absolute;pointer-events:none" value="">' : ""}
+  </div></div></div>`);
+  const input = el.querySelector("[role=combobox]"), shell = el.querySelector(".select-shell"), control = el.querySelector(".select__control");
+  let shown = load ? [] : options, timer;
+  state[id] = "";
+  checks.push(() => [id, required && !state[id]]);
+  const close = () => { shell.querySelector(".select__menu")?.remove(); input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-controls"); };
+  const open = (loading) => {
+    close();
+    const menu = $(`<div class="select__menu"><div class="select__menu-list" role="listbox" id="react-select-${id}-listbox"></div></div>`);
+    const list = menu.firstChild;
+    if (loading) list.append($(`<div class="select__menu-notice--loading">Loading...</div>`));
+    else if (!shown.length) list.append($(`<div class="select__menu-notice">No options</div>`));
+    else shown.forEach((text, i) => {
+      const o = $(`<div class="select__option" role="option" id="react-select-${id}-option-${i}" aria-disabled="false"></div>`);
+      o.textContent = text;
+      o.addEventListener("click", () => {
+        state[id] = text;
+        el.querySelector(".select__placeholder, .select__single-value")?.remove();
+        const value = $(`<div class="select__single-value"></div>`);
+        value.textContent = id === "country" ? text.replace(/^.* /, "") : text; // the country list shows only the dial code
+        el.querySelector(".select__value-container").prepend(value);
+        el.querySelector(".requiredInput")?.remove();
+        input.value = "";
+        close();
+      });
+      list.append(o);
+    });
+    shell.append(menu);
+    input.setAttribute("aria-expanded", "true");
+    input.setAttribute("aria-controls", list.id);
+    if (load && !loading && !shown.length) close();
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "ArrowDown" && !(load && !shown.length)) open(); if (e.key === "Escape") close(); });
+  control.addEventListener("mousedown", () => { if (input.getAttribute("aria-expanded") !== "true" && !(load && !shown.length)) open(); });
+  input.addEventListener("input", () => {
+    const q = input.value.toLowerCase();
+    if (!load) { shown = options.filter((o) => o.toLowerCase().includes(q)); return open(); }
+    clearTimeout(timer);
+    if (!q) { shown = []; return close(); }
+    open(true);
+    timer = setTimeout(() => { shown = load(q); open(); if (!shown.length) input.setAttribute("aria-expanded", "true"); }, 900);
+  });
+  input.addEventListener("blur", () => setTimeout(() => { close(); input.value = ""; }, 100));
+  return el;
+}
+
+function upload(id, label, required) {
+  const el = $(`<div class="field-wrapper"><div role="group" aria-labelledby="upload-label-${id}" aria-required="${required}" class="file-upload">
+    <div id="upload-label-${id}" class="label upload-label">${label}${required ? '<span class="required">*</span>' : ""}</div>
+    <div class="file-upload__wrapper"><button type="button">Attach</button><label class="visually-hidden" for="${id}">Attach</label>
+    <input id="${id}" class="visually-hidden" type="file" accept=".pdf,.doc,.docx,.txt,.rtf">
+    <div><button type="button">Enter manually</button><label class="visually-hidden" for="${id}_text">Enter manually</label></div></div></div></div>`);
+  state[id] = null;
+  checks.push(() => [id, required && !state[id]]);
+  el.querySelector("input").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const box = el.querySelector(".file-upload__wrapper");
+    box.innerHTML = '<div role="progressbar" style="width:40px;height:8px;background:#999"></div> <span>Uploading...</span>';
+    setTimeout(async () => {
+      state[id] = { name: file.name, type: file.type, text: (await file.text()).slice(0, 20) };
+      box.innerHTML = '<p class="file-upload__filename"></p>'; // the input is gone, as on the real page
+      box.firstChild.textContent = file.name;
+    }, 1500);
+  });
+  return el;
+}
+
+function group(name, label, options, required) {
+  const el = $(`<div class="field-wrapper"><fieldset aria-required="${required}"><legend>${label}${required ? "*" : ""}</legend></fieldset></div>`);
+  state[name] = [];
+  checks.push(() => [name, required && !state[name].length]);
+  options.forEach((text, i) => {
+    const row = $(`<div><input type="checkbox" id="${name}_${i}" name="${name}" value="${i}"><label for="${name}_${i}">${text}</label></div>`);
+    row.firstChild.addEventListener("change", (e) => (state[name] = e.target.checked ? [...state[name], text] : state[name].filter((t) => t !== text)));
+    el.firstChild.append(row);
+  });
+  return el;
+}
+
+const CITIES = { places: ["Bab Ezzouar, Algiers, Algeria", "Algiers, Algiers, Algeria"], twoplaces: ["Algiers, Blida, Algeria", "Algiers, Oran, Algeria"] }[variant] ||
+  ["Algiers, Algiers, Algeria", "Algiers Point, Louisiana, United States", "Oran, Oran, Algeria"];
+
+function build() {
+  const root = document.getElementById("root");
+  if (variant === "closed") {
+    history.replaceState(null, "", "/sample-co?error=true");
+    root.innerHTML = '<h1>Current openings at Sample Co</h1><p>The job you are looking for is no longer open.</p><input type="search" aria-label="Search"><button type="button">Apply</button>';
+    return;
+  }
+  if (variant === "login") {
+    root.innerHTML = '<h1>Sign in to continue</h1><form><label for="u">Email</label><input id="u" type="email"><label for="p">Password</label><input id="p" type="password"><button type="submit">Sign in</button></form>';
+    return;
+  }
+  if (variant === "noform") { root.innerHTML = "<h1>About us</h1><p>We make things.</p>"; return; }
+  if (variant === "moved") return location.replace("/sample-co/jobs/another"); // a different job on the same site
+  root.innerHTML = "<h1>Network technician</h1><p>Thank you for your interest in joining Sample Co!</p><p>We received your application guidelines from our lawyers, read them.</p><button type='button'>Apply</button><form id='application-form'></form>";
+  const form = root.querySelector("form");
+  form.append(
+    textField("first_name", "First Name", { required: true }),
+    textField("last_name", "Last Name", { required: true }),
+    textField("email", "Email", { required: true, type: "email" }),
+    select("country", "Country", ["Albania +355", "Algeria +213", "Andorra +376"], { required: true }),
+    textField("phone", "Phone", { required: true, type: "tel" }),
+    select("candidate-location", "Location (City)", [], { required: true, load: (q) => CITIES.filter((c) => c.toLowerCase().includes(q.split(",")[0])) }),
+    upload("resume", "Resume/CV", true),
+    upload("cover_letter", "Cover Letter", false),
+    textField("question_1", "LinkedIn Profile"),
+    textField("question_2", "Why do you want to join us?", { required: true, area: true }),
+    select("question_3", "Will you now or in the future require sponsorship for a visa?", ["Yes", "No"], { required: true }),
+    group("question_4", "Which languages do you work in?", ["Arabic", "English", "French", "German"], true),
+    select("gender", "Gender", ["Male", "Female", "Decline To Self Identify"]),
+    $(`<div class="field-wrapper"><input type="checkbox" id="news" name="news"><label for="news">Send me news about other jobs. I agree to the marketing terms.</label></div>`),
+    // Traps: a person can't see these.
+    $(`<div class="trap"><label for="website">Website</label><input id="website" name="website" autocomplete="off"></div>`),
+    $(`<div style="position:absolute;clip-path:inset(100%)"><label for="github">GitHub*</label><input id="github" name="github"></div>`),
+    $(`<div style="display:none"><label for="fax">Fax*</label><input id="fax" name="fax"></div>`),
+    $(`<div style="opacity:0;height:0;overflow:hidden"><label for="nick">Nickname*</label><input id="nick" name="nick"></div>`),
+  );
+  if (variant === "invalid") form.querySelector("#question_1").pattern = "[0-9]+"; // the browser itself will refuse it
+  if (variant === "preticked") form.querySelector("#news").checked = true;
+  if (variant === "notice") form.append($(`<p>Processing of personal data</p>`));
+  if (variant === "phone") form.querySelector("#phone").addEventListener("blur", (e) => (e.target.value = e.target.value.replace("+213 ", "0")));
+  if (variant === "consent") form.append(
+    $(`<div class="field-wrapper"><fieldset><legend>Sample Co may keep my details for ten years.*</legend><div><input type="checkbox" id="keep" name="keep" required><label for="keep">I agree</label></div></fieldset></div>`),
+    $(`<div class="policy"><p>Sample Co may sell my details.</p></div>`), $(`<div><input type="checkbox" id="sell" name="sell" required><label for="sell">I agree</label></div>`),
+    $(`<div class="field-wrapper"><input type="checkbox" id="long" name="long" required><label for="long">I agree. ${"Many words. ".repeat(200)}The end.</label></div>`));
+  if (variant === "shift") form.querySelector("#resume").addEventListener("change", () => { // redrawn after the upload, with numbered ids that move along
+    const [first, last] = [form.querySelector("#first_name"), form.querySelector("#last_name")];
+    first.parentElement.querySelector("label").htmlFor = first.id = "last_name";
+    last.parentElement.querySelector("label").htmlFor = last.id = "first_name";
+  });
+  if (variant === "secret") form.append(textField("question_8", "Passport number", { required: true }));
+  if (variant === "extra") form.append(textField("question_9", "What is your notice period in weeks?", { required: true }));
+  form.append($(`<div class="grecaptcha-badge"><iframe title="reCAPTCHA" src="https://www.google.com/recaptcha/enterprise/anchor?size=invisible" width="256" height="60"></iframe></div>`),
+    $(`<div style="visibility:hidden;position:absolute;top:-10000px"><iframe title="recaptcha challenge" src="https://www.google.com/recaptcha/enterprise/bframe" width="400" height="400"></iframe></div>`));
+  if (variant === "captchafirst") form.append($(`<iframe title="Widget containing checkbox for a security challenge" src="https://newassets.hcaptcha.com/x" width="303" height="78"></iframe>`));
+  form.append($(`<button type="submit">Submit application</button>`));
+  if (variant === "disabled") form.lastChild.disabled = true;
+  if (variant === "wakes") { form.lastChild.disabled = true; form.addEventListener("change", () => setTimeout(() => (form.lastChild.disabled = false), 5000)); }
+  form.addEventListener("submit", onSubmit);
+}
+
+async function onSubmit(e) {
+  e.preventDefault();
+  const sent = { ...state, news: document.getElementById("news").checked, website: document.getElementById("website").value,
+    github: document.getElementById("github").value, fax: document.getElementById("fax").value, nick: document.getElementById("nick").value };
+  await fetch("/submit-log", { method: "POST", body: JSON.stringify(sent) });
+  const missing = checks.map((c) => c()).filter(([, bad]) => bad).map(([id]) => id);
+  const form = document.getElementById("application-form");
+  if (missing.length) return form.append($(`<div role="alert">Please fill in: ${missing.join(", ")}</div>`));
+  if (variant === "errors") {
+    const p = document.getElementById("email-error");
+    p.hidden = false; p.textContent = "This email has already applied to this job.";
+    return document.getElementById("email").setAttribute("aria-invalid", "true");
+  }
+  if (variant === "captcha") return form.append($(`<iframe title="recaptcha challenge" src="https://www.google.com/recaptcha/enterprise/bframe" width="400" height="400"></iframe>`));
+  if (variant === "code") return form.append($(`<div><p>Please enter the security code we emailed to you to confirm you're a human.</p><input id="security_code" maxlength="8" aria-label="Security code"></div>`));
+  if (variant === "toast") return document.getElementById("root").replaceChildren($(`<div role="alert">Your application has been submitted!</div>`));
+  if (variant === "progress") form.append($(`<div role="alert">Submitting your application...</div>`));
+  if (variant === "outage") return form.append($(`<div role="alert">Something went wrong. Please try again later.</div>`));
+  if (variant === "failed") return form.append($(`<p>Thank you for applying. Unfortunately your application could not be submitted.</p>`));
+  if (variant === "back") return history.replaceState(null, "", location.pathname + "?sent=0"); // same form, same words, new address
+  if (variant === "silent") return;
+  if (variant === "away") return (location.href = "https://example.com/elsewhere");
+  setTimeout(() => (location.href = location.pathname + "/confirmation"), { slow: 9000, progress: 5000 }[variant] || 500);
+}
+
+if (location.pathname.endsWith("/confirmation")) document.getElementById("root").innerHTML = "<h1>Thank you for applying.</h1><p>Your application has been received.</p>";
+else setTimeout(build, 800);
+</script>
+</body>
+</html>

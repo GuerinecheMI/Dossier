@@ -1,0 +1,2 @@
+{"name": "Dossier", "short_name": "Dossier", "description": "Find jobs, write the application and keep track, all on your own computer.", "start_url": "/", "display": "standalone",
+ "background_color": "#1a1d1f", "theme_color": "#101214", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]}

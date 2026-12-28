@@ -1,0 +1,21 @@
+name: A form isn't filled in correctly
+description: A field that stays empty, gets the wrong answer, or a form that isn't found
+labels: [forms]
+body:
+  - type: input
+    id: address
+    attributes:
+      label: Address of the job or its form
+    validations:
+      required: true
+  - type: textarea
+    id: field
+    attributes:
+      label: Which question, in its exact words, and what kind of field is it?
+      placeholder: "\"What is your notice period?\", a dropdown"
+    validations:
+      required: true
+  - type: textarea
+    id: did
+    attributes:
+      label: What did Dossier do? Leave out your own answers if they are private.

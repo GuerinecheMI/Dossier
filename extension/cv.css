@@ -1,0 +1,2 @@
+html { color-scheme: light dark; } html, body { height: 100%; } body { margin: 0; } #cv { min-height: 100%; }
+@media (min-width: 861px) { #cv { height: 100%; } }

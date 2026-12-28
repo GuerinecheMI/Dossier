@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- A made-up form shaped like a Lever apply page: plain form, labels that wrap their controls, a resume upload that
+     reads the file and overwrites the name, a location box that loads suggestions while you type, an invisible captcha
+     and a cookie bar with its own submit buttons. -->
+<meta charset="utf-8">
+<title>Sample Co: Support engineer</title>
+<style>
+  body { font: 14px sans-serif; max-width: 640px; margin: 20px auto; } li { list-style: none; margin: 10px 0; }
+  .application-label { display: block; } .invisible-resume-upload { opacity: 0; position: absolute; left: 0; }
+  .visible-resume-upload { position: relative; display: inline-block; border: 1px solid #333; padding: 6px; }
+  .resume-upload-working, .resume-upload-success, .dropdown-container, .dropdown-loading-results, .dropdown-no-results { display: none; }
+  .cc-window { position: fixed; bottom: 0; left: 0; background: #eee; }
+</style>
+<body>
+<div class="cc-window"><form id="cookies" onsubmit="return false"><button type="submit" class="cc-btn">Deny</button><button type="submit" class="cc-btn">Accept</button></form></div>
+<form id="application-form" method="POST">
+  <h4>Submit your application</h4>
+  <ul>
+    <li class="application-question resume"><label><div class="application-label">Resume/CV <span class="required">✱</span></div>
+      <div class="application-field"><a href="#" class="visible-resume-upload"><span class="filename"></span><span class="default-label">ATTACH RESUME/CV</span>
+      <input class="invisible-resume-upload" id="resume-upload-input" name="resume" tabindex="-1" type="file"></a>
+      <span class="resume-upload-working">Analyzing resume...</span><span class="resume-upload-success">Success!</span></div></label></li>
+    <li class="application-question"><label><div class="application-label">Full name<span class="required">✱</span></div><div class="application-field"><input type="text" name="name" required></div></label></li>
+    <li class="application-question"><label><div class="application-label">Email<span class="required">✱</span></div><div class="application-field"><input type="email" name="email" required></div></label></li>
+    <li class="application-question"><label><div class="application-label">Phone </div><div class="application-field"><input type="text" name="phone"></div></label></li>
+    <li class="application-question"><label><div class="application-label">Current location <span class="required">✱</span></div>
+      <div class="application-field"><input class="location-input" id="location-input" type="text" name="location" required autocomplete="off"><input id="selected-location" type="hidden" name="selectedLocation">
+      <div class="dropdown-container"><div class="dropdown-results"></div><div class="dropdown-no-results">No location found. Try entering a different location</div><div class="dropdown-loading-results">Loading</div></div></div></label></li>
+    <li class="application-question"><label><div class="application-label">LinkedIn URL</div><div class="application-field"><input type="text" name="urls[LinkedIn]"></div></label></li>
+  </ul>
+  <ul>
+    <li class="application-question custom-question"><div><div class="application-label multiple-select"><div class="text">Language Skill(s) (Check all that apply)<span class="required">✱</span></div></div>
+      <div class="application-field"><ul>
+        <li><label><input type="checkbox" name="cards[a][field0]" value="Arabic (ARA)" required><span>Arabic (ARA)</span></label></li>
+        <li><label><input type="checkbox" name="cards[a][field0]" value="English (ENG)" required><span>English (ENG)</span></label></li>
+        <li><label><input type="checkbox" name="cards[a][field0]" value="French (FRA)" required><span>French (FRA)</span></label></li>
+      </ul></div></div></li>
+    <li class="application-question custom-question"><div><div class="application-label"><div class="text">Are you legally authorized to work in the country for which you are applying?<span class="required">✱</span></div></div>
+      <div class="application-field"><ul>
+        <li><label><input type="radio" name="cards[b][field0]" value="Yes" required><span>Yes</span></label></li>
+        <li><label><input type="radio" name="cards[b][field0]" value="No" required><span>No</span></label></li>
+      </ul></div></div></li>
+    <li class="application-question custom-question"><div><div class="application-label"><div class="text">Which university did you last attend?<span class="required">✱</span></div></div>
+      <div class="application-field"><select name="cards[c][field0]" required><option value="">Click here</option><option value="USTHB">USTHB</option><option value="Other">Other - School Not Listed</option></select></div></div></li>
+    <li class="application-question custom-question"><div><div class="application-label"><div class="text">Anything else we should know?</div></div><div class="application-field"><textarea name="cards[d][field0]"></textarea></div></div></li>
+    <li class="application-question custom-question"><div><div class="application-label"><div class="text">Privacy<span class="required">✱</span></div></div>
+      <div class="application-field"><label><input type="checkbox" name="consent[store]" required><span>I consent to Sample Co keeping my details for two years.</span></label></div></div></li>
+  </ul>
+  <div style="position:absolute;left:-5000px"><label>Leave this empty<input type="text" name="hp_url"></label></div>
+  <input type="hidden" name="h-captcha-response" value="">
+  <iframe title="hCaptcha challenge" src="https://newassets.hcaptcha.com/captcha/v1/x" style="position:fixed;top:0;left:0;width:100%;height:100%;visibility:hidden"></iframe>
+  <button id="btn-submit" type="button">Submit application</button>
+</form>
+<script>
+"use strict";
+const variant = window.VARIANT || location.pathname.split("/")[2];
+const form = document.getElementById("application-form");
+const q = (s) => document.querySelector(s);
+
+q("#resume-upload-input").addEventListener("change", (e) => {
+  if (!e.target.files[0]) return;
+  q(".filename").textContent = e.target.files[0].name;
+  q(".resume-upload-working").style.display = "inline";
+  setTimeout(() => {
+    q(".resume-upload-working").style.display = "none";
+    q(".resume-upload-success").style.display = "inline";
+    form.elements.name.value = "WRONG NAME READ FROM RESUME"; // parsers overwrite what's there
+  }, 2000);
+});
+
+let timer;
+const places = ["Algiers, Algeria", "Algiers, New Orleans, LA, USA", "Oran, Algeria"];
+q("#location-input").addEventListener("input", () => (q(".dropdown-container").style.display = "block"));
+q("#location-input").addEventListener("keydown", (e) => { // the real page searches on keydown, not on input
+  if (e.key.startsWith("Arrow")) return e.preventDefault();
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    const text = e.target.value.toLowerCase();
+    q("#selected-location").value = "";
+    q(".dropdown-results").replaceChildren();
+    if (!text) return;
+    q(".dropdown-loading-results").style.display = "none";
+    const hits = places.filter((p) => p.toLowerCase().includes(text.split(",")[0]));
+    q(".dropdown-no-results").style.display = hits.length ? "none" : "block";
+    for (const p of hits) {
+      const row = document.createElement("div");
+      row.className = "dropdown-location";
+      row.textContent = p;
+      row.addEventListener("mousedown", () => {
+        q("#location-input").value = p;
+        q("#selected-location").value = JSON.stringify({ name: p });
+        q(".dropdown-container").style.display = "none";
+      });
+      q(".dropdown-results").append(row);
+    }
+  }, 700);
+});
+q("#location-input").addEventListener("blur", () => setTimeout(() => {
+  q(".dropdown-container").style.display = "none";
+  if (!q("#selected-location").value) q("#location-input").value = "";
+}, 200));
+
+// Every box of a required group is required until one is ticked.
+form.addEventListener("change", (e) => { if (e.target.name === "cards[a][field0]") for (const c of form.elements[e.target.name]) c.required = ![...form.elements[e.target.name]].some((x) => x.checked); });
+
+q("#btn-submit").addEventListener("click", async () => {
+  if (variant !== "byhand" && !form.reportValidity()) return;
+  const data = new FormData(form), sent = {};
+  for (const [k, v] of data) {
+    const value = v instanceof File ? { name: v.name, text: (await v.text()).slice(0, 20) } : v;
+    sent[k] = k in sent ? [].concat(sent[k], value) : value;
+  }
+  await fetch("/submit-log", { method: "POST", body: JSON.stringify(sent) });
+  if (variant === "silent") return;
+  if (variant === "errors") {
+    const p = document.createElement("p");
+    p.className = "error-message";
+    p.textContent = "Please complete the Phone field.";
+    return form.prepend(p);
+  }
+  if (variant === "captcha") return (q("iframe").style.visibility = "visible");
+  setTimeout(() => (location.href = location.pathname.replace(/apply$/, "thanks")), variant === "slow" ? 9000 : 400);
+});
+
+if (variant === "steps") { // the same form in two steps
+  const [first, second] = form.querySelectorAll(":scope > ul"), send = q("#btn-submit");
+  second.hidden = send.hidden = true;
+  const next = document.createElement("button");
+  next.type = "button";
+  next.textContent = "Next";
+  next.onclick = () => { first.hidden = next.hidden = true; second.hidden = send.hidden = false; };
+  form.append(next);
+}
+if (variant === "invalid") form.elements["urls[LinkedIn]"].pattern = "[0-9]+"; // the hidden submit behind the button checks the form too
+if (variant === "continue") q("#btn-submit").textContent = "Continue"; // says it goes on, but sends
+if (variant === "closed") document.body.innerHTML = "<h2>Sorry, we couldn't find anything here</h2><p>The job posting you're looking for might have closed, or it has been removed. (404 error).</p>";
+if (location.pathname.endsWith("/thanks")) document.body.innerHTML = "<h2>Application submitted!</h2>";
+</script>
+</body>
+</html>

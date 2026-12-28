@@ -1,0 +1,20 @@
+@page { size: A4; margin: 16mm 18mm; }
+body { font: 10.5pt/1.45 Calibri, Carlito, "Segoe UI", Arial, sans-serif; color: #000; margin: 0; background: #e4e7e9; }
+.bar { padding: 14px 20px; font: 600 15px/1.4 Bahnschrift, "Segoe UI", system-ui, sans-serif; background: #ffc800; }
+main { background: #fff; box-shadow: 0 14px 34px -10px #0b0d0e59; border-radius: 3px; max-width: 174mm; margin: 14px auto; padding: 16mm 18mm; }
+h1 { font-size: 20pt; margin: 0; line-height: 1.15; }
+.contact { margin: 3px 0 0; overflow-wrap: anywhere; }
+.headline { font-size: 12pt; margin: 8px 0 0; font-weight: bold; }
+h2 { font-size: 12pt; border-bottom: 1px solid #000; margin: 13px 0 5px; }
+h3 { font-size: 10.5pt; margin: 0; }
+p { margin: 0 0 3px; }
+.para { white-space: pre-line; margin: 0 0 10px; }
+.contact + .para { margin-top: 26px; }
+.entry { margin-bottom: 7px; break-inside: avoid; }
+.top { display: flex; justify-content: space-between; gap: 14px; }
+.top span { text-align: right; }
+.sub { font-style: italic; }
+ul { margin: 2px 0 0; padding-left: 17px; }
+@media print { main { box-shadow: none; } body { background: none; } .bar { display: none; } main { margin: 0; padding: 0; max-width: none; } h2 { break-after: avoid; } }
+@media (max-width: 700px) { main { padding: 18px; margin: 0; } }
+a { color: inherit; }

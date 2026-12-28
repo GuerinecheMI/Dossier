@@ -1,0 +1,11 @@
+# Changelog
+
+## 1.0.0, 28 December 2026
+
+The first public release.
+
+- Finds jobs on about 20 job sites and the careers pages of more than 130 companies, scores them and says why.
+- Makes a letter and a PDF or Word resume for each job, from the profile only.
+- A browser extension that fills in Greenhouse, Lever, Ashby, Workable and many other forms, for you to check, or sends them in the background.
+- Makes a profile from GitHub, LinkedIn's PDF or an old resume.
+- Optional AI, off by default: Chrome's built-in AI, a model the extension downloads, Ollama, your own Cloudflare relay, or your own OpenAI or Anthropic key.

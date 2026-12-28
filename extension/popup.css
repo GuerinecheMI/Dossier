@@ -1,0 +1,21 @@
+/* The same look as Dossier itself: DIN lettering, one yellow button. See static/css/base.css. */
+:root { color-scheme: light dark; --bar: light-dark(#ffc800, #101214); --on-bar: light-dark(#000, #f4f6f7); --mark: light-dark(#000, #ffc800); --sheet: light-dark(#fff, #25292c); --raised: light-dark(#eceff1, #32383c); --hover: light-dark(#e1e5e8, #3b4247);
+  --well: light-dark(#f4f6f7, #1c1f21); --edge: light-dark(#7f8990, #737e85); --line: light-dark(#d5dadd, #3a4145); --text: light-dark(#0a0c0d, #f3f5f6); --quiet: light-dark(#4c555b, #aab3b9); --focus: light-dark(#0057b8, #ffc800);
+  --din: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+body { width: 320px; margin: 0; background: var(--sheet); color: var(--text); font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+[hidden] { display: none !important; }
+header { display: flex; align-items: center; gap: 9px; padding: 12px 16px; background: var(--bar); color: var(--on-bar); } header path { fill: var(--mark); } header .slot { fill: var(--bar); }
+h1 { margin: 0; font: 600 18px/1 var(--din); } h2 { margin: 0; font: 600 15px/1.3 var(--din); }
+section { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; padding: 14px 16px 4px; } section > * { grid-column: 1 / -1; }
+label { font: 600 14px/1.3 var(--din); }
+input, select { width: 100%; height: 40px; padding: 0 10px; font: inherit; color: inherit; background: var(--well); border: 1px solid var(--edge); border-radius: 7px; } option { background: var(--sheet); }
+button { height: 40px; padding: 0 12px; border: 0; border-radius: 7px; font: 600 14.5px/1 var(--din); color: inherit; background: var(--raised); box-shadow: inset 0 -3px 0 light-dark(#0b0d0e17, #00000047); cursor: pointer; }
+button:hover { background: var(--hover); } button:active { box-shadow: none; transform: translateY(1px); } button:disabled { opacity: .5; cursor: default; }
+#make { padding-bottom: 12px; }
+#fill, #savecode { height: 44px; font-size: 15.5px; background: #ffc800; color: #000; box-shadow: inset 0 -3px 0 #00000030, inset 0 1px 0 #ffffff80; } #fill:hover, #savecode:hover { background: #ffd43b; }
+#applied, #save { grid-column: span 1; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+p { margin: 0; color: var(--quiet); }
+#msg { padding: 10px 16px 14px; color: var(--text); } #msg:empty { padding: 0 0 10px; }
+#auto { padding-bottom: 14px; border-top: 1px solid var(--line); gap: 3px; } #auto p:empty { display: none; }

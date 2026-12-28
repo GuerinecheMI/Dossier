@@ -1,0 +1,77 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const say = (t) => ($("msg").textContent = t);
+let token = "";
+
+async function call(method, path, body) {
+  let res;
+  try {
+    res = await fetch("http://127.0.0.1:8765/api/ext/" + path, { method, headers: { "X-Dossier-Token": token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  } catch {
+    throw new Error("Dossier isn't running. Start it with run.bat");
+  }
+  const data = await res.json();
+  if (res.status === 401) { show("pair"); }
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+const show = (id) => { $("pair").hidden = id !== "pair"; $("work").hidden = id !== "work"; $("auto").hidden = id !== "work"; };
+const tab = async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+const run = async (func, args = []) => {
+  try {
+    return (await chrome.scripting.executeScript({ target: { tabId: (await tab()).id }, func, args }))[0].result;
+  } catch {
+    throw new Error("The browser doesn't let extensions work on this page");
+  }
+};
+const on = (id, fn) => $(id).addEventListener("click", async () => { $(id).disabled = true; try { await fn(); } catch (e) { say(e.message); } $(id).disabled = false; });
+const bare = (u) => { try { const x = new URL(u); return x.hostname.replace(/^www\./, "") + x.pathname.replace(/\/(apply|application)?\/?$/, ""); } catch { return u; } };
+
+async function load() {
+  const { jobs } = await call("GET", "jobs");
+  show("work");
+  $("job").replaceChildren(new Option("No particular job (leaves the letter out)", ""), ...jobs.map((j) => new Option(j.company ? `${j.title}, ${j.company}` : j.title, j.id)));
+  const here = bare((await tab()).url || "");
+  const match = jobs.find((j) => bare(j.url) === here);
+  if (match) $("job").value = match.id;
+}
+on("savecode", async () => { token = $("code").value.trim(); await load(); await chrome.storage.local.set({ token }); say("Paired"); look(); });
+on("fill", async () => {
+  const fields = await run(collectFields);
+  if (!fields.length) return say("No empty form fields here. If the form sits inside a frame, open it in its own tab");
+  const { values, unknown } = await call("POST", "match", { fields, job_id: Number($("job").value) || null });
+  const n = await run(fillFields, [values]);
+  say(`Filled ${n} of ${fields.length}. ` + (unknown.length ? `${unknown.length} new question${unknown.length > 1 ? "s" : ""} waiting in Saved answers. ` : "") + "Attach your CV, check every field, then submit it yourself.");
+});
+on("applied", async () => { if (!$("job").value) return say("Choose the job first"); await call("POST", "applied", { job_id: Number($("job").value) }); await load(); say("Marked as applied"); });
+on("save", async () => { const r = await call("POST", "save", await run(readJob)); say(r.new ? "Saved to your Shortlist" : "You already have this job"); });
+// On GitHub the page says who is signed in, so nothing needs typing. Somebody else's page only fills in the name.
+on("cv", async () => {
+  const at = await tab(), q = new URLSearchParams();
+  if (/^https:\/\/github\.com\//.test(at?.url || "")) {
+    const me = await run(() => document.querySelector('meta[name="user-login"]')?.content || "").catch(() => ""), seen = new URL(at.url).pathname.split("/")[1];
+    if (me) { q.set("github", me); q.set("go", "1"); } else if (seen) q.set("github", seen);
+  }
+  await chrome.tabs.create({ url: chrome.runtime.getURL("cv.html") + (q.size ? "?" + q : "") });
+});
+// Other sites need the browser's permission, which only a click here can ask for.
+const EVERYWHERE = { origins: ["https://*/*"] };
+async function showOthers() {
+  const has = await chrome.permissions.contains(EVERYWHERE);
+  $("others").textContent = has ? "Stop working on other job sites" : "Work on other job sites too";
+  $("othersnote").textContent = has ? "Turn on Other sites in Dossier, on the Auto-apply page, to use it." : "Your browser will ask you to allow it.";
+}
+on("others", async () => {
+  if (await chrome.permissions.contains(EVERYWHERE)) await chrome.permissions.remove(EVERYWHERE); else await chrome.permissions.request(EVERYWHERE);
+  await showOthers();
+  look();
+});
+showOthers();
+// Auto-apply runs in background.js. The popup shows what it's doing and asks it to look for work now.
+const showState = (status) => ($("state").textContent = status?.text || "Looking...");
+const showLatest = (latest) => ($("latest").textContent = latest || "");
+const look = () => chrome.runtime.sendMessage({ type: "look" }).catch(() => {});
+chrome.storage.onChanged.addListener((changes, area) => { if (area !== "session") return; if (changes.status) showState(changes.status.newValue); if (changes.latest) showLatest(changes.latest.newValue); });
+chrome.storage.session.get(["status", "latest"]).then(({ status, latest }) => { showState(status); showLatest(latest); });
+look();
+(async () => { ({ token = "" } = await chrome.storage.local.get("token")); if (!token) return show("pair"); try { await load(); } catch (e) { say(e.message); } })();

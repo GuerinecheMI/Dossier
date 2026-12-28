@@ -1,2 +1,109 @@
-# Dossier
-A browser extension that finds jobs that match your profile, tailors your CV, and fills in the applications for you
+<p align="center">
+  <img src="docs/images/logo.svg" width="96" alt="">
+</p>
+
+<h1 align="center">Dossier</h1>
+
+<p align="center">Finds jobs that match your profile, tailors your CV, and fills in the applications for you.</p>
+
+<p align="center">
+  <a href="https://github.com/GuerinecheMI/Dossier/actions/workflows/tests.yml"><img src="https://github.com/GuerinecheMI/Dossier/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-black.svg" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/python-3.9%2B-black.svg" alt="Python 3.9 or newer">
+</p>
+
+Dossier is a browser extension and a small program that runs on your own computer. It searches job sites and careers pages, scores every job against your profile, prepares a letter and a resume for the ones you like, and fills in the application form in your browser. You press submit, or let it send applications within limits you set.
+
+There is no account and no subscription. Your profile, resumes and applications stay in one file on your computer.
+
+![The Jobs screen: a list of jobs with scores, and one job with the reasons for its score](docs/images/jobs.png)
+
+## What it does
+
+- **Finds jobs.** It searches about 20 job sites and the careers pages of more than 130 companies, and you can add your own.
+- **Explains every score.** Each job gets 0 to 100 points, with the reasons listed next to it.
+- **Tailors your resume.** A PDF or Word resume and a letter for each job, made only from what your profile says.
+- **Fills in forms.** The browser extension fills in Greenhouse, Lever, Ashby and Workable forms, and many forms on other sites if you allow it.
+- **Asks when it doesn't know.** A question it can't answer goes to you. Answer it once and it's used again.
+- **Starts from what you have.** Your profile comes from your GitHub page, LinkedIn's own PDF or an old resume.
+- **Works without AI.** AI is optional, and you choose which one.
+
+Dossier works for any kind of job. The built-in job sites mostly list remote work, so for other jobs add the careers pages you care about, or save a job from any page with the extension.
+
+The pictures show an invented person and invented companies.
+
+## Status
+
+Dossier is young. Please read this before you rely on it.
+
+- The automated tests cover scoring, resumes, form filling and sending, on **sample forms only**. No real application has been sent with it yet, so watch the first few closely.
+- In a measurement on 28 December 2026, 81% of 300 random listings led to a form without help. On saved copies of 56 real forms, it filled in 237 of 238 name, contact and resume fields, but only about half of all required fields. The rest were mostly opinions, experience and consent, which are yours to answer.
+- It's made for Windows first. It also runs on Linux and macOS with `run.sh`, without the desktop icon and automatic start.
+- The extension isn't in the Chrome Web Store. You load it from this folder.
+
+## Install
+
+You need [Python 3.9 or newer](https://www.python.org/downloads/) and Chrome or Edge. There is nothing else to install.
+
+1. Download the [latest release](https://github.com/GuerinecheMI/Dossier/releases/latest) and unpack it, or clone the repository:
+
+   ```
+   git clone https://github.com/GuerinecheMI/Dossier.git
+   ```
+
+2. On Windows, double-click `setup.bat`. It adds a desktop icon and starts Dossier with Windows. On Linux or macOS, run `./run.sh`.
+3. Dossier opens at `http://127.0.0.1:8765` and helps you make your profile.
+4. For filling in forms, open `chrome://extensions`, turn on Developer mode, press **Load unpacked** and choose the `extension` folder. Dossier then connects with one press.
+
+To look around first with invented data, run `python tests/demo.py`.
+
+[Using Dossier](docs/using-dossier.md) explains every screen.
+
+## Filling in forms
+
+![A sample form, filled in, with a bar that lists the three questions left for the person](docs/images/form.png)
+
+- **I check and submit** is the default. The form opens in your browser, filled in, and nothing is sent until you press the site's own button.
+- **Send in the background** submits by itself on supported sites. It's off until you turn it on, has a daily limit, and never sends the same posting twice.
+
+Dossier doesn't solve CAPTCHAs, sign in for you, guess about visas or salary, tick consent boxes on its own, or automate LinkedIn and Indeed.
+
+## AI is your choice
+
+Computers differ, so every AI is optional and all of them are off at first. Without one, Dossier still finds jobs, makes resumes and fills in forms with plain rules.
+
+| Choice | Cost | What it needs | Where your work history goes |
+|---|---|---|---|
+| None | Free | Nothing | Nowhere |
+| Chrome's built-in AI | Free | Chrome with 22 GB of free space and a strong enough computer | Stays on your computer |
+| A model the extension downloads | Free | A 1.3 GB download, and patience without a good graphics card | Stays on your computer |
+| Ollama | Free | [Ollama](https://ollama.com) and a model | Stays on your computer |
+| Your own Cloudflare relay | Free within Cloudflare's daily allowance | A Cloudflare account and a [short setup](relay/README.md) | Your Cloudflare account |
+| Your own OpenAI or Anthropic key | You pay the company | An API key | That company |
+
+No AI ever gets your name, email, phone or links. What it writes is checked against your profile, and invented skills, numbers and employers are turned down or pointed out. More in [docs/ai.md](docs/ai.md).
+
+## Privacy
+
+- The program listens only on your own computer, and other websites are refused.
+- There are no analytics and nothing is loaded from outside.
+- What leaves your computer: requests to job sites and companies' public pages, your GitHub name if you import from GitHub, the applications you send, and what the AI you chose needs.
+
+The full list is in [PRIVACY.md](PRIVACY.md).
+
+## Contributing
+
+Contributions are welcome, and small ones count: a careers page that isn't read, a form that isn't filled in, a job site to add. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run the tests and what to keep in mind.
+
+| Read | About |
+|---|---|
+| [Architecture](docs/architecture.md) | Which file does what, and how a job moves through Dossier |
+| [Auto-apply](docs/auto-apply.md) | How the program and the extension talk to each other |
+| [Finding forms](docs/finding-forms.md) | From a listing to its form, and how that is measured |
+| [AI](docs/ai.md) | The choices, the guidelines and the checks |
+| [Resumes](docs/resumes.md) | Resumes and job matching |
+| [Interface](docs/interface.md) | Screens, routes and the look |
+
+## License
+
+[MIT](LICENSE). The extension includes [wllama](https://github.com/ngxson/wllama), also under the MIT license, see `extension/ai/llama/LICENSE`. The model it can download, Qwen3.5 2B, comes from Hugging Face under its own license, Apache 2.0.

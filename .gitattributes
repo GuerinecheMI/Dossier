@@ -1,0 +1,9 @@
+* text=auto
+*.bat text eol=crlf
+*.sh text eol=lf
+*.gguf binary
+*.wasm binary
+*.pdf binary
+*.docx binary
+*.ico binary
+extension/ai/llama/* linguist-vendored

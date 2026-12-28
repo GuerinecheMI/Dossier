@@ -1,0 +1,433 @@
+// The extension against the real Dossier server (python dossier.py), started on a free port with an empty temporary
+// data folder, a made-up person and made-up jobs added through the API. The forms are the samples in tests/forms, as in
+// test_extension.js; nothing can reach a real employer. Every case has its own server and browser and they run
+// side by side.
+//   set PLAYWRIGHT=C:\path\to\node_modules\playwright    (then)    node tests\browser\test_real_server.js [name filter]
+// PYTHON names the Python to use (default "python"), JOBS how many cases run at once (default 6).
+"use strict";
+const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), assert = require("assert");
+const { spawn } = require("child_process");
+const { launch, sleep } = require("./harness");
+
+const ROOT = path.resolve(__dirname, "..", "..");
+const PDF = Buffer.from("%PDF-1.4 sample resume for tests\n%%EOF").toString("base64");
+const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const URLS = {
+  greenhouse: (n) => `https://job-boards.greenhouse.io/sample-co/jobs/${n}`,
+  lever: (n) => `https://jobs.lever.co/sample-co/${uuid(n)}`,
+  workable: (n) => `https://apply.workable.com/sample-co/j/F8456F${String(n).padStart(4, "0")}`,
+  ashby: (n) => `https://jobs.ashbyhq.com/sample-co/${uuid(n)}`,
+};
+// What the made-up person answers when Dossier asks.
+const REPLIES = [[/why do you want|what would you want/i, "I like networks."], [/sponsorship/i, "No"], [/languages|language skill/i, "Arabic"],
+  [/legally authorized|european hours|remotely before|i consent/i, "Yes"], [/years have you worked/i, "2"], [/^level/i, "Junior"], [/hours a week/i, "Up to 20"], [/english level/i, "C1"],
+  [/university/i, "Other - School Not Listed"], [/working from/i, "Algiers, Algeria"]];
+const reply = (q) => {
+  const hit = REPLIES.find(([re]) => re.test(q.question));
+  assert(hit, `no reply ready for: ${q.question}`);
+  return { question: q.question, answer: q.question.match(/language skill/i) ? "Arabic (ARA)" : hit[1] };
+};
+
+const freePort = () => new Promise((done) => {
+  const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => done(port === 8765 ? freePort() : port)); });
+});
+
+async function until(check, limit, what) {
+  for (const end = Date.now() + limit; Date.now() < end; await sleep(250)) {
+    const got = await check();
+    if (got) return got;
+  }
+  throw new Error(`Timed out waiting ${what}`);
+}
+
+const GOOD = "I like networks that work. I set up networking for a small lab, and your networks need the same care every day.";
+// Stands in for the built-in AI. It runs inside the extension.
+const AI = String((system, prompt) => {
+  if (/sort the fields/.test(system)) return { fields: prompt.split("\n").slice(1).map((l) => ({ n: parseInt(l), asks: /Rufnummer/.test(l) ? "phone" : "none" })) };
+  if (/numbered buttons/.test(system)) return { n: parseInt((prompt.match(/^(\d+)\. Count me in$/m) || [0, 0])[1]) };
+  return { known: true, answer: "GOOD" };
+}).replace('"GOOD"', JSON.stringify(GOOD));
+
+async function world({ resume = true, ai = false, others = false } = {}) {
+  const port = await freePort();
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), "dossier-data-"));
+  const python = spawn(process.env.PYTHON || "python", [path.join(ROOT, "dossier.py"), "--port", String(port), "--data", data, "--no-browser"],
+    { cwd: ROOT, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+  let log = "";
+  python.stdout.on("data", (d) => (log += d));
+  python.stderr.on("data", (d) => (log += d));
+  const api = async (method, url, body) => {
+    const res = await fetch(`http://127.0.0.1:${port}${url}`, { method, headers: { "X-Dossier": "1", "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+    const out = await res.json();
+    assert(res.ok, `${method} ${url}: ${res.status} ${out.error}`);
+    return out;
+  };
+  const w = { api, base: `http://127.0.0.1:${port}`, sent: [], variants: {}, jobs: 0 };
+  w.close = async () => {
+    if (w.browser) await w.browser.close().catch(() => {});
+    const gone = new Promise((done) => python.once("exit", done));
+    python.kill();
+    await gone;
+    fs.rmSync(data, { recursive: true, force: true });
+  };
+  try {
+    await until(() => api("GET", "/api/state").catch(() => false), 20000, `for Dossier to start: ${log}`);
+    const { token, ...settings } = await api("GET", "/api/settings");
+    await api("PUT", "/api/settings", { ...settings, auto: false, ai: { ...settings.ai, builtin: ai ? "chrome" : "" } }); // before the profile, so no job site is searched
+    await api("PUT", "/api/profile", { first_name: "Amina", last_name: "Test", full_name: "Amina Test", email: "amina@example.test",
+      phone: "+213 555 00 00 00", city: "Algiers", country: "Algeria", linkedin: "https://www.linkedin.com/in/example", skills: ["networking"] });
+    if (resume) await api("PUT", "/api/apply/resume", { name: "Amina-Test.pdf", data: PDF });
+    w.browser = await launch({ port, token, others, ai: ai ? AI : "", onSubmit: (d) => w.sent.push(d),
+      variantFor: (url) => Object.entries(w.variants).find(([address]) => url.pathname.startsWith(address))?.[1] });
+  } catch (e) {
+    await w.close();
+    throw e;
+  }
+
+  // A job that is Ready to send, shown as the given variant of the sample form.
+  w.add = async (ats, variant = "ok") => {
+    const n = ++w.jobs;
+    const url = URLS[ats](n);
+    w.variants[new URL(url).pathname] = variant;
+    const { id } = await api("POST", "/api/jobs", { title: `Network technician ${n}`, company: `Sample Co ${n}`, url, description: "Networking." });
+    await api("POST", `/api/jobs/${id}/approve`, {});
+    return id;
+  };
+  // A job on a careers site of its own.
+  w.site = async (variant, mode = "send") => {
+    const n = ++w.jobs;
+    const { id } = await api("POST", "/api/jobs", { title: variant === "ats" ? "Support engineer" : `Network technician ${n}`, company: `Sample Co ${n}`, url: `https://careers.sample.test/${variant}/${n}`, description: "Networking." });
+    await api("POST", `/api/jobs/${id}/approve`, {});
+    await api("PUT", "/api/apply/settings", { on: true, others: true, mode });
+    return id;
+  };
+  w.on = (on = true) => api("PUT", "/api/apply/settings", { on, pick: false, daily: 10, mode: "send" });
+  w.item = async (id) => (await api("GET", "/api/apply")).items.find((i) => i.job_id === id);
+  // Look for work and wait until the job is in one of these states and the extension has finished with it.
+  w.run = async (id, states, limit = 90000) => {
+    await w.browser.look();
+    const item = await until(async () => { const i = await w.item(id); return i && states.includes(i.state) && (await w.browser.idle()) && i; }, limit,
+      `for ${states}: ${JSON.stringify({ item: await w.item(id), state: await w.browser.state() })}`);
+    await sleep(300);
+    return item;
+  };
+  // Answer whatever Dossier asks, and send again, until it's through.
+  w.through = async (id) => {
+    const asked = [];
+    for (let round = 0; round < 4; round++) {
+      const item = await w.run(id, ["questions", "applied", "needs_you", "unsure"]);
+      if (item.state !== "questions") return { item, asked };
+      assert.strictEqual(w.sent.length, 0);
+      assert.strictEqual(w.browser.atsTabs().length, 0, "tab closed after questions");
+      asked.push(...item.questions);
+      await api("POST", `/api/apply/${id}/answers`, { answers: item.questions.map(reply) });
+      await until(async () => (await w.item(id)).state === "queued", 5000, "to be queued again");
+    }
+    throw new Error("Still asking");
+  };
+  w.latest = async () => (await w.browser.state()).latest || "";
+  w.notified = async () => (await w.browser.notes()).length > 0;
+  return w;
+}
+
+const cases = [];
+const test = (name, fn, options) => cases.push({ name, fn, options });
+
+for (const ats of ["greenhouse", "lever", "ashby"]) {
+  test(`${ats}: questions, answers, then sent once`, async (w) => {
+    await w.on();
+    const id = await w.add(ats);
+    const { item, asked } = await w.through(id);
+    assert.strictEqual(item.state, "applied", JSON.stringify(item));
+    assert(asked.length > 0);
+    if (ats === "lever") assert(asked.some((q) => q.consent), "the consent box was asked about");
+    assert.strictEqual(w.sent.length, 1);
+    const s = w.sent[0];
+    assert.match((s.resume || s._systemfield_resume).name, /^Amina-Test-CV-Sample-Co.*\.pdf$/, "the resume made for this job, not the uploaded one");
+    assert.strictEqual(s.email || s._systemfield_email, "amina@example.test");
+    assert.strictEqual((await w.api("GET", `/api/jobs/${id}`)).status, "applied");
+    assert.strictEqual(w.browser.atsTabs().length, 0);
+  });
+}
+
+// The whole path as a person sees it: turned on with the switch, asked by the pop-up, answered there, sent once.
+test("in the interface: switch on, the pop-up asks, the answers go out", async (w) => {
+  const id = await w.add("greenhouse");
+  const page = await w.browser.context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await w.on(false); // this is about sending in the background
+  await page.goto(`${w.base}/#/auto`);
+  await page.locator("input[role=switch]").first().click();
+  await page.getByRole("button", { name: "Turn on", exact: true }).click();
+  await until(async () => (await w.api("GET", "/api/apply")).settings.on, 5000, "for the switch");
+  await page.goto(`${w.base}/#/jobs`);
+  await w.browser.look();
+  const panel = page.locator("#dock .panelbox");
+  await panel.waitFor({ timeout: 60000 });
+  assert.strictEqual(w.sent.length, 0);
+  const asked = [];
+  for (let i = 0; i < 20 && (await panel.count()); i++) {
+    const text = (await panel.locator(".question .q").innerText()).trim();
+    const { answer } = reply({ question: text });
+    asked.push(text);
+    const option = panel.locator(".opt", { hasText: new RegExp(`^${answer.replace(/[()]/g, "\\$&")}$`) });
+    if (await option.count()) await option.first().click();
+    else if (await panel.locator("select").count()) await panel.locator("select").selectOption(answer);
+    else {
+      await panel.locator("textarea, input").first().fill(answer);
+      if (await panel.locator("[role=option]").count()) await panel.locator("[role=option]").first().click();
+    }
+    const last = await panel.getByRole("button", { name: /^Save answer/ }).count();
+    await panel.locator("form footer .ink").click();
+    if (last) break;
+  }
+  assert(asked.length > 1, "several questions, one at a time");
+  await until(async () => ["queued", "filling", "submitting", "applied"].includes((await w.item(id)).state), 5000, "for the answers to be taken");
+  assert.strictEqual((await w.through(id)).item.state, "applied");
+  assert.strictEqual(w.sent.length, 1);
+  await page.waitForFunction(() => !document.querySelector("#dock .panelbox"), null, { timeout: 70000 });
+  assert.deepStrictEqual(errors, []);
+});
+
+// match answers 409 when it ends the application itself: the person has to hear about it.
+async function refused(w, id, reason, words) {
+  const item = await w.run(id, ["needs_you"]);
+  assert.strictEqual(item.reason, reason, JSON.stringify(item));
+  await until(async () => words.test(await w.latest()), 5000, `for the popup to say why, it says: ${await w.latest()}`);
+  assert(await w.notified(), "a notification");
+  assert.strictEqual(w.sent.length, 0);
+  assert.strictEqual(w.browser.atsTabs().length, 1, "tab left open");
+}
+test("match 409: a field Dossier never fills", async (w) => {
+  await w.on();
+  await refused(w, await w.add("greenhouse", "secret"), "error", /never fills: Passport number/);
+});
+test("nothing uploaded: the resume made for the job is attached", async (w) => {
+  await w.on();
+  const { item } = await w.through(await w.add("greenhouse"));
+  assert.strictEqual(item.state, "applied", JSON.stringify(item));
+  assert.match(w.sent[0].resume.name, /^Amina-Test-CV-Sample-Co.*\.pdf$/);
+  assert(w.sent[0].resume.text.startsWith("%PDF"), "a real PDF");
+}, { resume: false });
+test("match 409: consent answered No", async (w) => {
+  await w.on();
+  const id = await w.add("lever");
+  const item = await w.run(id, ["questions"]);
+  await w.api("POST", `/api/apply/${id}/answers`, { answers: item.questions.map((q) => (q.consent ? { question: q.question, answer: "No" } : reply(q))) });
+  await refused(w, id, "error", /You answered No/);
+});
+
+// What happens around submit. The questions are answered first, on the same kind of form.
+for (const [variant, state, reason, submits] of [["errors", "needs_you", "rejected", 1], ["captcha", "needs_you", "captcha", 1],
+  ["silent", "unsure", "", 1], ["closed", "needs_you", "closed", 0]]) {
+  test(`lever: ${variant}`, async (w) => {
+    await w.on();
+    const { item } = await w.through(await w.add("lever", variant));
+    assert.deepStrictEqual([item.state, item.reason || ""], [state, reason], JSON.stringify(item));
+    assert.strictEqual(w.sent.length, submits);
+    assert.strictEqual(w.browser.atsTabs().length, 1, "tab left open");
+    assert(await w.notified());
+  });
+}
+
+test("turned off while filling: nothing is pressed, nothing to report", async (w) => {
+  await w.on();
+  const id = await w.add("greenhouse");
+  await w.browser.look();
+  await until(async () => (await w.item(id))?.state === "filling", 10000, "for filling");
+  await w.on(false);
+  await until(() => w.browser.idle(), 60000, "for the extension to stop");
+  await sleep(500);
+  assert.strictEqual((await w.item(id)).state, "queued");
+  assert.strictEqual(w.sent.length, 0);
+  assert.strictEqual(w.browser.atsTabs().length, 0);
+  assert(!(await w.notified()), "no notification");
+});
+
+test("the worker is stopped while filling: needs_you", async (w) => {
+  await w.on();
+  const id = await w.add("greenhouse");
+  await w.browser.look();
+  await until(async () => (await w.item(id))?.state === "filling" && w.browser.atsTabs().length, 10000, "for filling");
+  await sleep(1500);
+  const session = await w.browser.context.newCDPSession(w.browser.popup);
+  await session.send("ServiceWorker.enable");
+  await session.send("ServiceWorker.stopAllWorkers");
+  await sleep(1000);
+  const item = await w.run(id, ["needs_you"]);
+  assert.strictEqual(item.reason, "error");
+  assert(/stopped the extension/.test(item.detail), item.detail);
+  assert.strictEqual(w.sent.length, 0);
+});
+
+test("two ready jobs go one after the other", async (w) => {
+  await w.on();
+  const first = await w.add("lever", "closed"), second = await w.add("ashby", "closed");
+  await w.run(first, ["needs_you"]);
+  await w.run(second, ["needs_you"]);
+  assert.strictEqual(w.browser.atsTabs().length, 2);
+});
+
+// ---------- the AI, and sites of their own ----------
+const wide = { ai: true, others: true };
+const answerDraft = async (w, id) => {
+  const item = await w.run(id, ["questions", "needs_you", "unsure", "applied"]);
+  assert.strictEqual(item.state, "questions", JSON.stringify(item));
+  assert.deepStrictEqual(item.questions.map((q) => q.draft), [GOOD], "the draft comes with the question");
+  assert.strictEqual(w.sent.length, 0, "nothing goes out before the person has seen it");
+  await w.api("POST", `/api/apply/${id}/answers`, { answers: [{ question: item.questions[0].question, answer: item.questions[0].draft }] });
+};
+for (const variant of ["ok", "popup", "odd"]) {
+  test(`own site: ${variant}: finds the form, drafts the answer, sends once`, async (w) => {
+    const id = await w.site(variant);
+    await answerDraft(w, id);
+    const item = await w.run(id, ["applied", "needs_you", "unsure", "questions"]);
+    assert.strictEqual(item.state, "applied", JSON.stringify(item));
+    assert.strictEqual(w.sent.length, 1);
+    const s = w.sent[0];
+    assert.deepStrictEqual([s.a1, s.a2, s.email, s.why, s.hp], ["Amina", "Test", "amina@example.test", GOOD, ""]);
+    if (variant === "odd") assert.strictEqual(s.a4, "+213 555 00 00 00");
+    assert.match(s.cv.name, /^Amina-Test-CV/);
+    assert.strictEqual(item.url, `https://careers.sample.test/${variant}/1/apply`);
+    assert.strictEqual(w.browser.atsTabs().length, 0);
+  }, wide);
+}
+test("own site: captcha: fills in the rest, hands over, and notices when the person sends it", async (w) => {
+  const id = await w.site("captcha");
+  await answerDraft(w, id);
+  const item = await w.run(id, ["needs_you", "applied", "unsure"]);
+  assert.deepStrictEqual([item.state, item.reason, w.sent.length], ["needs_you", "captcha", 0], JSON.stringify(item));
+  assert(await w.notified());
+  const [tab] = w.browser.atsTabs();
+  assert.strictEqual(await tab.locator("#why").inputValue(), GOOD);
+  // The person solves it and presses submit.
+  await tab.evaluate(() => { document.getElementById("box").remove(); document.querySelector("form button").disabled = false; });
+  await tab.locator("form button").click();
+  await until(async () => (await w.item(id)).state === "applied", 20000, "for the application to be marked as sent");
+  assert.strictEqual(w.sent.length, 1);
+  assert.strictEqual((await w.api("GET", `/api/jobs/${id}`)).status, "applied");
+}, wide);
+for (const [variant, reason, tabs] of [["account", "login", 1], ["several", "no_form", 0], ["none", "no_form", 0], ["linkedin", "no_form", 0], ["wrongjob", "error", 0]]) {
+  test(`own site: ${variant}: left to the person`, async (w) => {
+    const item = await w.run(await w.site(variant), ["needs_you", "applied", "unsure", "questions"]);
+    assert.deepStrictEqual([item.state, item.reason], ["needs_you", reason], JSON.stringify(item));
+    assert.strictEqual(w.sent.length, 0);
+    assert.strictEqual(w.browser.atsTabs().length, tabs, "tabs left open");
+    assert(await w.notified());
+  }, wide);
+}
+test("own site: leads to Lever", async (w) => {
+  w.variants[`/sample-co/${uuid(77)}`] = "ok";
+  const id = await w.site("ats");
+  const { item } = await w.through(id);
+  assert.strictEqual(item.state, "applied", JSON.stringify(item));
+  assert.match(item.url, /^https:\/\/jobs\.lever\.co\/.*77\/apply$/);
+}, { others: true });
+test("own site: not opened without the browser's permission", async (w) => {
+  await w.site("ok");
+  await w.browser.look();
+  await sleep(3000);
+  assert.deepStrictEqual([(await w.api("GET", "/api/apply")).items.length, w.browser.atsTabs().length], [0, 0]);
+});
+test("workable: words inside pictures, drawn options, a dropdown that can't be typed in", async (w) => {
+  await w.on();
+  const { item, asked } = await w.through(await w.add("workable"));
+  assert.deepStrictEqual(asked.map((q) => [q.question, q.options]), [["How many hours a week are you free?", ["Up to 20", "Up to 40"]], ["Your English level", ["B1", "B2", "C1"]]]);
+  assert.strictEqual(item.state, "applied", JSON.stringify(item));
+  const s = w.sent[0];
+  assert.deepStrictEqual([w.sent.length, s.firstname, s.lastname, s.hours, s.level], [1, "Amina", "Test", "Up to 20", "C1"]);
+  assert.match(s.resume.name, /^Amina-Test-CV/);
+});
+test("check mode: forms open filled in, the person sends each one and goes to the next", async (w) => {
+  const first = await w.site("ok", "check"), second = await w.site("popup", "check");
+  await w.browser.popup.evaluate(() => chrome.storage.session.set({ front: true }));
+  await w.run(first, ["needs_you"]);
+  await w.run(second, ["needs_you"]);
+  assert.deepStrictEqual([(await w.item(first)).reason, (await w.item(second)).reason, w.sent.length], ["check", "check", 0]);
+  const at = (v) => w.browser.atsTabs().find((p) => p.url().includes(`/${v}/`));
+  const one = at("ok"), two = at("popup");
+  assert.strictEqual(await one.evaluate(() => document.visibilityState), "visible", "the first form is in front");
+  assert.strictEqual(await one.locator("#a1").inputValue(), "Amina");
+  assert.match(await one.locator("#why").evaluate((e) => e.style.outline), /dashed/, "what is missing is marked");
+  assert.match(await one.locator(".bar .say").innerText(), /1 field needs you/);
+  await one.locator("#why").fill("Because I like networks.");
+  await one.locator("form button[type=submit]").click();
+  await until(async () => (await w.item(first)).state === "applied", 20000, "for the first to be marked as sent");
+  await one.locator(".bar .say", { hasText: "Sent" }).waitFor({ timeout: 10000 });
+  assert.strictEqual(w.sent.length, 1);
+  await one.getByRole("button", { name: "Next form" }).click();
+  await until(() => two.evaluate(() => document.visibilityState === "visible"), 5000, "for the next form to come up");
+  // The person types something and has the page filled in again: their words stay.
+  await two.locator("#a1").fill("Mina");
+  await two.getByRole("button", { name: "Fill this page" }).click();
+  await sleep(2500);
+  assert.strictEqual(await two.locator("#a1").inputValue(), "Mina");
+  await two.close();
+  await until(async () => (await w.item(second)).state === "unsure", 40000, "for the closed form to be a question");
+  assert.strictEqual(w.sent.length, 1);
+}, { others: true });
+test("check mode: a site that wants an account stays open with a word about it", async (w) => {
+  const id = await w.site("account", "check");
+  const item = await w.run(id, ["needs_you"]);
+  assert.strictEqual(item.reason, "check");
+  assert.match(await w.browser.atsTabs()[0].locator(".bar .say").innerText(), /account first/);
+}, { others: true });
+test("check mode: the person signs in and opens the form, and it gets filled in there", async (w) => {
+  const id = await w.site("gate", "check");
+  await w.run(id, ["needs_you"]);
+  const [listing] = w.browser.atsTabs();
+  assert.match(await listing.locator(".bar .say").innerText(), /account first/);
+  await listing.bringToFront(); // as when a person clicks there
+  await listing.locator("#gate button").click();
+  await listing.locator("#in").click();
+  await until(() => w.browser.atsTabs().find((p) => /\/apply$/.test(p.url())), 10000, "for the form's own tab");
+  const form = w.browser.atsTabs().find((p) => /\/apply$/.test(p.url()));
+  await until(async () => (await form.locator("#a1").inputValue()) === "Amina", 45000, "for the form to be filled in");
+  await form.locator(".bar .say", { hasText: "1 field needs you" }).waitFor({ timeout: 10000 });
+  assert.strictEqual(w.sent.length, 0, "nothing is sent by itself");
+  await form.locator("#why").fill("Because I like networks.");
+  await form.locator("form button[type=submit]").click();
+  await until(async () => (await w.item(id)).state === "applied", 40000, "for the application to be marked as sent");
+}, { others: true });
+test("own site: a listing that repeats its Apply link next to other jobs", async (w) => {
+  const item = await w.run(await w.site("twice", "check"), ["needs_you"]);
+  assert.strictEqual(item.reason, "check");
+  assert.match(w.browser.atsTabs()[0].url(), /\/twice\/\d+\/apply$/);
+}, { others: true });
+test("one-click pairing", async (w) => {
+  const page = await w.browser.context.newPage();
+  await w.browser.popup.evaluate(() => chrome.storage.local.remove("token"));
+  const { token } = await w.api("GET", "/api/settings");
+  await page.goto(w.base);
+  const say = (m) => page.evaluate((x) => new Promise((done) => { addEventListener("message", (e) => e.data.dossier === (x.dossier === "pair" ? "paired" : "extension") && done(e.data)); postMessage(x, location.origin); setTimeout(() => done(null), 5000); }), m);
+  assert.strictEqual((await say({ dossier: "hello" })).paired, false);
+  assert.deepStrictEqual(await say({ dossier: "pair", token: "wrong" }), { dossier: "paired", ok: false });
+  assert.deepStrictEqual(await say({ dossier: "pair", token }), { dossier: "paired", ok: true });
+  assert.strictEqual((await say({ dossier: "hello" })).paired, true);
+});
+
+(async () => {
+  const todo = cases.filter((c) => c.name.includes(process.argv[2] || ""));
+  let next = 0, failed = 0;
+  const lane = async () => {
+    while (next < todo.length) {
+      const c = todo[next++];
+      const began = Date.now();
+      let w;
+      try {
+        w = await world(c.options);
+        await c.fn(w);
+        console.log(`ok   ${c.name} (${((Date.now() - began) / 1000).toFixed(1)} s)`);
+      } catch (e) {
+        failed++;
+        console.log(`FAIL ${c.name}\n     ${e.message.split("\n").slice(0, 12).join("\n     ")}`);
+      } finally {
+        if (w) await w.close();
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Number(process.env.JOBS || 6) }, lane));
+  console.log(`\n${todo.length - failed} of ${todo.length} passed`);
+  process.exit(failed ? 1 : 0);
+})();

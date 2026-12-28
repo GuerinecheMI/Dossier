@@ -1,0 +1,9 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "dossier-relay",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "ai": { "binding": "AI" },
+  // Nothing about a request is kept, not even in Cloudflare's own logs.
+  "observability": { "enabled": false }
+}

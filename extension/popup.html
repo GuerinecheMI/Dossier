@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta name="color-scheme" content="light dark">
+<meta charset="utf-8">
+<title>Dossier</title>
+<link rel="stylesheet" href="popup.css">
+<body>
+<header><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><path d="M4 7.500C4 6.120 5.120 5 6.500 5H12.300C13.100 5 13.850 5.380 14.320 6.020L16.500 9H18.500C23.750 9 28 13.250 28 18.500S23.750 28 18.500 28H6.500C5.120 28 4 26.880 4 25.500Z"/><path class="slot" d="M10.500 15H18.500A3.500 3.500 0 0 1 18.500 22H10.500Z"/></svg><h1>Dossier</h1></header>
+<section id="pair" hidden>
+  <label for="code">Pairing code</label>
+  <input id="code" autocomplete="off">
+  <p>Copy it from Dossier, Settings.</p>
+  <button id="savecode">Pair with Dossier</button>
+</section>
+<section id="work" hidden>
+  <label for="job">Applying to</label>
+  <select id="job"></select>
+  <button id="fill">Fill this form</button>
+  <button id="applied">Mark as applied</button>
+  <button id="save">Save this job</button>
+</section>
+<section id="make">
+  <button id="cv">Make my CV from GitHub or LinkedIn</button>
+</section>
+<p id="msg" role="status"></p>
+<section id="auto" hidden>
+  <h2>Auto-apply</h2>
+  <p id="state"></p>
+  <p id="latest"></p>
+  <button id="others">Work on other job sites too</button>
+  <p id="othersnote"></p>
+</section>
+<script src="page.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

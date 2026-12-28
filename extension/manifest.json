@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Dossier form filler",
+  "version": "3.0",
+  "description": "Makes your CV from GitHub, LinkedIn's PDF or an old CV, fills job application forms from the Dossier app on this computer, and sends them when you turn auto-apply on in Dossier.",
+  "permissions": ["activeTab", "scripting", "storage", "alarms", "notifications", "offscreen"],
+  "host_permissions": [
+    "http://127.0.0.1:8765/*",
+    "https://boards.greenhouse.io/*",
+    "https://job-boards.greenhouse.io/*",
+    "https://boards.eu.greenhouse.io/*",
+    "https://job-boards.eu.greenhouse.io/*",
+    "https://job-boards.anz.greenhouse.io/*",
+    "https://jobs.lever.co/*",
+    "https://jobs.eu.lever.co/*",
+    "https://jobs.ashbyhq.com/*",
+    "https://apply.workable.com/*"
+  ],
+  "optional_host_permissions": ["https://*/*"],
+  "content_scripts": [{ "matches": ["http://127.0.0.1:8765/*"], "js": ["pair.js"], "run_at": "document_idle" }],
+  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
+  "cross_origin_embedder_policy": { "value": "require-corp" },
+  "cross_origin_opener_policy": { "value": "same-origin" },
+  "minimum_chrome_version": "120",
+  "background": { "service_worker": "background.js" },
+  "icons": { "128": "icon.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Dossier" }
+}

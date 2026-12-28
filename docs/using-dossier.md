@@ -1,0 +1,83 @@
+# Using Dossier
+
+Everything the interface and the extension do, step by step. To install it, see the [README](../README.md).
+
+## Starting and stopping
+
+Double-click `setup.bat` once. It adds a Dossier icon to your desktop, makes Dossier start with Windows, and opens it. It needs Python 3.9 or newer, and tells you where to get it if it's missing. The first time, Dossier asks for your GitHub page, your LinkedIn PDF or an old resume, and fills in the rest from that.
+
+From then on Dossier runs in the background at `http://127.0.0.1:8765` and looks for new jobs every 12 hours. The desktop icon opens it. To stop it, use Stop Dossier in Settings. To undo the setup, double-click `remove-setup.bat`. After changing the code, run `setup.bat` again to restart it with the new version.
+
+To run it only when you want, use `run.bat` instead and close the black window to stop it.
+
+On Linux or Mac, run `./run.sh`. If the port is busy, run `python dossier.py --port 8770` (the browser extension only works on 8765).
+
+## Use it
+
+**The short way:** the Today page has one button. It always does the next thing: find jobs, start applying, or answer a question. **Start applying** shows every application first, and nothing goes out until you press Send. **Keep going every day** is off unless you turn it on.
+
+To see Dossier the way a new user does, open Settings and press **Open a practice copy**. It's empty, can't see your data and never sends anything.
+
+**Step by step:**
+
+1. **Profile:** check it first. Every score, letter, CV and form answer comes from it.
+2. **Find new jobs:** happens by itself every 12 hours, or press the button. It reads the job sites and career pages listed in Where to look.
+3. **Jobs:** press Shortlist or Skip. The arrow keys move, `a` shortlists, `s` skips, `z` undoes and `x` selects several. Press `?` for all shortcuts and Ctrl+K to find anything.
+4. **Shortlist:** the letter is already written. Read it in the Letter tab, edit it, then press Approve.
+5. **Ready to send:** with auto-apply on, it's sent for you. Otherwise open the job page, fill in the form with the extension, attach your CV, check it and submit.
+6. Press **Mark as applied** to track it.
+
+To get a PDF, open the CV or letter, press Ctrl+P and choose Save as PDF.
+
+## Make my CV
+
+Dossier can fill in your profile for you. Press **Make my CV** in the browser extension, or **Fill from GitHub, LinkedIn or a CV** on the Profile page.
+
+- **GitHub:** press the extension's button while you're on GitHub and signed in, and nothing needs typing. Elsewhere, type your GitHub name. It reads your public page: name, bio, place, projects, languages and pull requests merged into other people's projects. No sign-in.
+- **LinkedIn:** open your profile, press Resources or More, then Save to PDF, and drop the file on the page. LinkedIn's data export (a zip) works too.
+- **An old CV:** a PDF, a Word file or pasted text, in English or French. Scans and locked PDFs can't be read.
+
+The CV appears next to what was found. Untick what isn't right, then save. Nothing already in your profile changes unless you tick it. In the extension you can also print the CV or save it as a PDF, even when Dossier isn't running.
+
+## Auto-apply
+
+There are two ways to apply, and you switch between them when you press Start applying:
+
+- **I check and submit** opens each form in your browser, filled in. Dossier marks what it guessed and what's missing. You press submit, then Next form. It works on most sites with a form.
+- **Send in the background** fills in and submits the forms by itself, and asks you only when it has to.
+
+Auto-apply opens the application form in a background tab of your browser, fills it from your profile and saved answers, attaches the resume made for that job and presses submit. It's off until you turn it on.
+
+- **It needs** the browser extension below, paired with Dossier, and your browser open.
+- **In the background it works with** Greenhouse, Lever, Ashby and Workable forms. For jobs from a job board, Dossier looks for the company's own form there. Turn on “Other sites too” and press Work on other job sites too in the extension, and it also follows the Apply link on other sites and fills in the form it finds. LinkedIn, Indeed and similar sites are never opened.
+- **Some job boards let only a person through**, with a free account or a check for robots. Dossier opens the listing in your browser. Sign in or press Apply there, and it fills in the form as soon as the form opens.
+- **Forms keep asking the same things.** Say once in Profile, under “What forms keep asking”, where you may work, what pay you accept and when you can start. On forms you check yourself, Dossier fills those in and marks them in yellow.
+- **When it needs you**, for a CAPTCHA, a sign-in or an emailed code, it fills in what it can, keeps the tab open and sends a notification. Finish there, and Dossier marks the job as sent.
+- **What it sends:** the jobs you approved. You can also let it pick jobs above a score you choose. There's a daily limit, 10 unless you change it.
+- **It asks you** when a required question has no saved answer. Answer in Dossier and that application goes back in line. It never guesses, and it ticks a consent box only if you said Yes to that text.
+- **It stops and tells you** at a CAPTCHA, an emailed code, a login or a form error. If it pressed submit and saw no confirmation, it asks you to check instead of trying again.
+- **To stop it,** turn it off. A form that hasn't been sent yet stays unsent.
+
+So far it has only been tested on sample forms, so watch the first few real ones.
+
+## Browser extension
+
+1. Open `chrome://extensions` (or `edge://extensions`) and turn on Developer mode.
+2. Press Load unpacked and choose the `extension` folder.
+3. In Dossier, open Settings and copy the pairing code. Paste it into the extension.
+
+**Fill this form** is for applying by hand. It fills empty fields only and never submits, ticks a consent box, fills a password or attaches a file. Questions it can't answer show up in Saved answers. Answer one once and it's filled in next time.
+
+**Save this job** adds the job you're looking at to your Shortlist. Use it on LinkedIn, Indeed or any other job page.
+
+## Your data
+
+- Everything is in `data/dossier.db`. That folder is in `.gitignore`, so it won't end up on GitHub.
+- The server only answers this computer, and other websites are refused.
+- The only things sent out are requests to the job sites and to the public pages of companies whose jobs you have, your GitHub name to GitHub when you ask for your GitHub profile, and your applications when auto-apply is on. Himalayas gets your search words and country, and 4 day week gets your country. The others get no details about you.
+- The file isn't encrypted. Use BitLocker or a similar tool if other people use this computer.
+- Settings has backup, restore and delete everything.
+
+## AI
+
+Optional, and off until you choose one in Settings. See [the choices](ai.md).

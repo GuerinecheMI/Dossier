@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- A made-up form shaped like an Ashby application tab: drawn by script, no <form>, required shown only by a class that
+     draws the asterisk, Yes/No button pairs, an autofill box with its own file input, and a follow-up question that
+     appears after an answer. -->
+<meta charset="utf-8">
+<title>Sample Co: Embedded engineer</title>
+<style>
+  body { font: 14px sans-serif; max-width: 640px; margin: 20px auto; }
+  ._fieldEntry { margin: 12px 0; } ._heading { display: block; } ._required_x1::after { content: " *"; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); clip-path: inset(50%); }
+  [aria-pressed=true] { background: #333; color: #fff; }
+</style>
+<body>
+<div id="form" role="tabpanel"></div>
+<script>
+"use strict";
+const variant = window.VARIANT || location.pathname.split("/")[2];
+const $ = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+const state = {};
+const entry = (path, label, required, inner) => $(`<div class="_fieldEntry ashby-application-form-field-entry" data-field-path="${path}">
+  <label class="_heading ${required ? "_required_x1" : ""} ashby-application-form-question-title" for="${path}">${label}</label>${inner}</div>`);
+
+function text(path, label, required, type = "text", area = false) {
+  const el = entry(path, label, required, area ? `<textarea id="${path}" name="${path}"></textarea>` : `<input id="${path}" name="${path}" type="${type}" placeholder="Type here...">`);
+  state[path] = "";
+  el.querySelector("input,textarea").addEventListener("input", (e) => (state[path] = e.target.value));
+  return el;
+}
+
+function yesNo(path, label, required, after) {
+  const el = entry(path, label, required, `<div class="_yesno ashby-application-form-input-yesno"><button type="button" aria-pressed="false">Yes</button><button type="button" aria-pressed="false">No</button><input type="checkbox" tabindex="-1" name="${path}" style="display:none"></div>`);
+  state[path] = "";
+  if (variant === "classes") el.querySelectorAll("button").forEach((x) => { x.removeAttribute("aria-pressed"); x.className = "not-selected"; });
+  for (const b of el.querySelectorAll("button")) b.addEventListener("click", () => {
+    state[path] = b.textContent;
+    if (variant === "classes") el.querySelectorAll("button").forEach((x) => (x.className = x === b ? "selected" : "not-selected"));
+    else el.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    after?.(b.textContent, el);
+  });
+  return el;
+}
+
+function location_(path, label) {
+  const el = entry(path, label, true, `<div class="_inputContainer"><input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-haspopup="listbox" placeholder="Start typing..."><button type="button"></button></div>`);
+  const input = el.querySelector("input");
+  let timer;
+  state[path] = "";
+  const close = () => { document.getElementById("floating")?.remove(); input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-controls"); };
+  input.addEventListener("input", () => {
+    state[path] = "";
+    close();
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const hits = ["Algiers, Algeria", "Oran, Algeria", "Paris, France"].filter((c) => c.toLowerCase().includes(input.value.split(",")[0].toLowerCase()));
+      if (!input.value || !hits.length) return;
+      const list = $(`<div id="floating" role="listbox" style="border:1px solid #999"></div>`); // drawn outside the field, like a portal
+      for (const c of hits) {
+        const o = $(`<div role="option">${c}</div>`);
+        o.addEventListener("click", () => { state[path] = c; input.value = c; close(); });
+        list.append(o);
+      }
+      document.body.append(list);
+      input.setAttribute("aria-expanded", "true");
+      input.setAttribute("aria-controls", "floating");
+    }, 600);
+  });
+  input.addEventListener("blur", () => setTimeout(() => { close(); if (!state[path]) input.value = ""; }, 200));
+  return el;
+}
+
+function radios(name, label, options, required) {
+  const el = $(`<div class="_fieldEntry" data-field-path="${name}"><fieldset><legend class="_heading ${required ? "_required_x1" : ""}">${label}</legend></fieldset></div>`);
+  state[name] = "";
+  options.forEach((o, i) => {
+    const row = $(`<div><input type="radio" id="${name}_${i}" name="${name}" value="v${i}"><label for="${name}_${i}">${o}</label></div>`);
+    row.firstChild.addEventListener("change", () => (state[name] = o));
+    el.firstChild.append(row);
+  });
+  return el;
+}
+
+function resume() {
+  const el = entry("_systemfield_resume", "Resume", true, `<div class="ashby-application-form-input-file"><input type="file" tabindex="-1" id="_systemfield_resume" class="vh" accept=".pdf,application/pdf"><div><button type="submit">Upload File</button><p>or drag and drop here</p></div></div>`);
+  state._systemfield_resume = null;
+  el.querySelector("input").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const spin = $(`<span role="progressbar" style="display:inline-block;width:20px;height:20px;border:2px solid"></span>`);
+    el.append(spin);
+    setTimeout(async () => {
+      state._systemfield_resume = { name: file.name, text: (await file.text()).slice(0, 20) };
+      spin.remove();
+      el.append($(`<p>${file.name}</p>`));
+    }, 1800);
+  });
+  return el;
+}
+
+function build() {
+  const root = document.getElementById("form");
+  if (variant === "closed") { root.innerHTML = "<h1>Job not found</h1><p>The job you requested was not found.</p>"; return; }
+  root.append(
+    $(`<div class="ashby-application-form-autofill-pane"><input type="file" class="vh" id="autofill"><h3>Autofill from resume</h3><p>Upload your resume here to autofill key application fields.</p><button type="submit">Upload file</button></div>`),
+    text("_systemfield_name", "Legal Name", true),
+    text("_systemfield_email", "Email", true, "email"),
+    text("phone", "Phone", true, "tel"),
+    location_("_systemfield_location", "Where do you plan on working from?"),
+    resume(),
+    yesNo("relocate", "Are you able to work European hours?", true),
+    yesNo("sponsor", "Will you need visa sponsorship?", true, (answer, el) => {
+      document.getElementById("follow")?.remove();
+      if (answer === "No") return;
+      const f = text("visa", "Which visa would you need?", true);
+      f.id = "follow";
+      el.after(f);
+    }),
+    yesNo("remote", "Have you worked remotely before?", true, (answer, el) => {
+      if (answer !== "Yes" || document.getElementById("years_remote")) return;
+      el.after(text("years_remote", "How many years have you worked remotely?", true, "number"));
+    }),
+    radios("seniority", "Level", ["Junior", "Middle", "Senior"], true),
+    text("why", "What would you want to work on?", false, "text", true),
+  );
+  const submit = $(`<button type="submit" class="ashby-application-form-submit-button"><span>Submit Application</span></button>`);
+  submit.addEventListener("click", async () => {
+    await fetch("/submit-log", { method: "POST", body: JSON.stringify({ ...state, autofill: document.getElementById("autofill").files.length }) });
+    if (variant === "silent") return;
+    setTimeout(() => {
+      if (variant === "errors") return root.append($(`<div class="ashby-application-form-failure-container">We couldn't submit your application. Your application was flagged as possible spam.</div>`));
+      if (variant === "blocked") return root.replaceChildren($(`<div class="ashby-application-form-blocked-application-container"><div role="alert"><h2>We couldn't submit your application</h2><p>You can apply to two jobs a month.</p></div></div>`));
+      if (variant === "ownwords") return root.replaceChildren($(`<div class="ashby-application-form-success-container"><h2>Success</h2><p>Merci, à bientôt.</p></div>`));
+      root.innerHTML = '<div class="ashby-application-form-success-container"><h2>Success</h2><p>Your application was successfully submitted. We will contact you if there are next steps.</p></div>';
+    }, variant === "slow" ? 9000 : 600);
+  });
+  root.append(submit);
+}
+setTimeout(build, 700);
+</script>
+</body>
+</html>

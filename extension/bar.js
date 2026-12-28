@@ -1,0 +1,32 @@
+"use strict";
+/* The bar at the bottom of a form that the person checks and submits. It lives in its own shadow root, so the page's look
+   and the bar's stay apart. It never presses the page's buttons. */
+globalThis.DossierBar ||= (() => {
+  const host = document.createElement("div");
+  host.style.cssText = "all: initial; position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483647;";
+  const root = host.attachShadow({ mode: "open" });
+  const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+  const css = el("style", "", `
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 20px; background: #0b0d0e; color: #fff; font: 15px/1.4 Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif; }
+    .who { font-weight: 600; } .say { flex: 1 1 260px; color: #d5dadd; }
+    button { font: inherit; font-weight: 600; border: 0; border-radius: 6px; padding: 9px 16px; cursor: pointer; background: #2a2f33; color: #fff; }
+    button.key { background: #ffc800; color: #000; } button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; } button[disabled] { opacity: .6; }
+    .list { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; } .list button { font-weight: 400; padding: 5px 10px; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .guess { box-shadow: inset 0 0 0 2px #ffc800; } .open { box-shadow: inset 0 0 0 2px #ff7a50; }`);
+  const ask = (what, id) => chrome.runtime.sendMessage({ type: "bar", what, id }).catch(() => {});
+  const button = (label, cls, act) => { const b = el("button", cls, label); b.type = "button"; b.addEventListener("click", async (e) => { if (!e.isTrusted) return; b.disabled = true; await act(); b.disabled = false; }); return b; };
+  const count = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+  return (s) => {
+    const next = button(s.more ? "Next form" : "Back to Dossier", s.sent ? "key" : "", () => ask("next"));
+    const say = s.sent ? "Sent. The site confirmed it." : s.note || [s.open.length && `${count(s.open.length, "field needs", "fields need")} you.`, s.guess.length && `Check ${count(s.guess.length, "guess", "guesses")}, marked in yellow.`,
+      !s.open.length && !s.guess.length && "All filled in."].filter(Boolean).join(" ") + " Then press the page's own submit button.";
+    const bar = el("div", "bar", el("span", "who", `${s.title}${s.company ? `, ${s.company}` : ""}`), el("span", "say", say));
+    bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Dossier");
+    if (!s.sent) bar.append(button("Fill this page", "", () => ask("fill")));
+    bar.append(next);
+    if (!s.sent && s.open.length + s.guess.length) bar.append(el("div", "list", ...[["open", s.open], ["guess", s.guess]].flatMap(([cls, list]) => list.slice(0, 12).map((f) => button(f.label.slice(0, 80) || "A field without a name", cls, () => ask("reveal", f.id))))));
+    root.replaceChildren(css, bar);
+    if (!host.isConnected) document.documentElement.append(host);
+    document.documentElement.style.scrollPaddingBottom = "140px";
+  };
+})();

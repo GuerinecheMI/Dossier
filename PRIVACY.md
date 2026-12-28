@@ -1,0 +1,28 @@
+# Privacy
+
+Dossier runs on your computer. The project has no server, no accounts and no analytics, and nobody but you can see your data.
+
+## What is kept, and where
+
+- **Your profile, resumes, jobs, letters and answers:** in the file `data/dossier.db`, inside the Dossier folder. It isn't encrypted, so use disk encryption if other people use your computer.
+- **API keys and the relay's access code:** in the same file. They are never shown again, never written to a log and never part of a backup.
+- **A downloaded model:** in the browser extension's own storage. Removing it in Settings, or removing the extension, deletes it.
+
+Settings has a backup, and a button that deletes everything.
+
+## What leaves your computer
+
+| What | To whom | When |
+|---|---|---|
+| Requests for job lists. Himalayas also gets your search words and country, and 4 day week your country | The job sites listed in Where to look | Every 12 hours, or when you press Find new jobs |
+| Requests for public pages and logos | Companies whose jobs you have | While looking for application forms and logos |
+| Your GitHub name | GitHub | When you import from GitHub |
+| Your application: name, contact details, resume, letter and answers | The employer's application form | When you submit it, or when auto-apply does after you turned it on |
+| The job post, the question and your profile without name, email, phone and links | The AI company, or your own Cloudflare account | Only if you chose an online AI |
+| A request for the model file | Hugging Face | Only when you press Download |
+
+AI that runs on your computer (Chrome's, the downloaded model, Ollama) sends nothing out.
+
+## The browser extension
+
+It reads and fills in pages on the supported application sites. It works on other sites only if you allow that in its popup. It talks to Dossier at `127.0.0.1:8765` with a pairing code, and to no server of ours.

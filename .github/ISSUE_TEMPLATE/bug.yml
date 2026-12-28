@@ -1,0 +1,22 @@
+name: Something doesn't work
+description: A problem in the program, the interface or the extension
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out personal data, such as your profile, your resume and your keys, also in pictures.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen again?
+  - type: input
+    id: system
+    attributes:
+      label: Your computer, Python version and browser
+      placeholder: Windows 11, Python 3.13, Chrome 159
