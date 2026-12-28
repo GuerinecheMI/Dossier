@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/logo.svg" width="96" alt="">
+  <img src="docs/images/logo.svg" width="112" alt="Dossier logo">
 </p>
 
 <h1 align="center">Dossier</h1>

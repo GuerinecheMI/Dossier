@@ -23,6 +23,12 @@ FIELDS = {**dict.fromkeys(("Networking & telecom", "Embedded & IoT", "Programmin
           **dict.fromkeys(("Writing & translation", "Languages"), "language"), "Design & video": "creative"}
 ROLE_FIELDS = {**dict.fromkeys(core.TECHNICAL, "technical"), "language": "language", "video": "creative", "design": "creative"}
 
+# Headings on the page for skills whose category would read oddly outside IT: Excel isn't "IT support", and logistics isn't "Finance".
+HEADINGS = {**dict.fromkeys(("Microsoft Office", "Excel", "Word", "PowerPoint", "Outlook", "Google Sheets", "Google Workspace", "Microsoft 365", "Typing",
+                             "Customer support"), "Office and customer service"),
+            **dict.fromkeys(("Logistics", "Supply chain", "Procurement", "SAP", "ERP", "Human resources", "Process improvement", "Operations management",
+                             "Vendor management"), "Operations")}
+
 # ---------- reading input that may be missing or the wrong type ----------
 
 
@@ -326,7 +332,7 @@ def _skill_lines(post, p, notes):
         if linked and not rank:
             why = SAME_FIELD
         rows.append({"id": f"skill:{name}", "kind": "skill", "name": name, "pos": pos, "rank": rank, "weight": weight, "why": why,
-                     "cat": skills.category(name), "linked": linked})
+                     "cat": HEADINGS.get(canon) or skills.category(name), "linked": linked})
     trim = bool(post.fields) and sum(r["linked"] and r["id"] not in notes.choices["hide"] for r in rows) >= MIN_SKILLS
     groups = {}
     for r in rows:

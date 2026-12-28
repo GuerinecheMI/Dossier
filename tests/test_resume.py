@@ -256,6 +256,14 @@ class Fields(unittest.TestCase):
         made = resume.build({"title": "Staff Nurse", "description": "Triage"}, {"skills": ["Excel", "Wound care", "Triage", "IV cannulation"]})
         self.assertEqual(section(made["doc"], "Skills")["lines"], [{"label": "", "text": "Triage, Excel, Wound care, IV cannulation"}])
 
+    def test_headings_outside_it(self):
+        made = resume.build({"title": "Logistics Coordinator", "description": "Excel, logistics and customer service."},
+                            {"skills": ["Logistics", "Excel", "Customer service", "Payroll", "Troubleshooting"]})
+        lines = {r["label"]: r["text"] for r in section(made["doc"], "Skills")["lines"]}
+        self.assertEqual(lines["Operations"], "Logistics")
+        self.assertEqual(set(lines["Office and customer service"].split(", ")), {"Excel", "Customer service"})
+        self.assertEqual((lines["Finance"], lines["IT support"]), ("Payroll", "Troubleshooting"))
+
     def test_stored_copy_is_not_trusted(self):
         made = {**resume.build(JOB, ADA), "files": {"pdf": "a.pdf", "docx": "a.docx"}}
         self.assertEqual(resume.clean_made(json.loads(json.dumps(made))), made)
