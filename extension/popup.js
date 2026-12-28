@@ -2,13 +2,14 @@
 const $ = (id) => document.getElementById(id);
 const say = (t) => ($("msg").textContent = t);
 let token = "";
+const { solo, home } = DossierLink;
 
 async function call(method, path, body) {
   let res;
   try {
-    res = await fetch("http://127.0.0.1:8765/api/ext/" + path, { method, headers: { "X-Dossier-Token": token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    res = await fetch((solo ? "/" : home) + "api/ext/" + path, { method, headers: { "X-Dossier-Token": token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   } catch {
-    throw new Error("Dossier isn't running. Start it with run.bat");
+    throw new Error(solo ? "Dossier couldn't start. Try again" : "Dossier isn't running. Start it with run.bat");
   }
   const data = await res.json();
   if (res.status === 401) { show("pair"); }
@@ -35,6 +36,12 @@ async function load() {
   const match = jobs.find((j) => bare(j.url) === here);
   if (match) $("job").value = match.id;
 }
+on("open", async () => {
+  const at = await DossierLink.tab();
+  if (at == null) await chrome.tabs.create({ url: home });
+  else { const t = await chrome.tabs.update(at, { active: true }); await chrome.windows.update(t.windowId, { focused: true }); }
+  window.close();
+});
 on("savecode", async () => { token = $("code").value.trim(); await load(); await chrome.storage.local.set({ token }); say("Paired"); look(); });
 on("fill", async () => {
   const fields = await run(collectFields);
@@ -74,4 +81,4 @@ const look = () => chrome.runtime.sendMessage({ type: "look" }).catch(() => {});
 chrome.storage.onChanged.addListener((changes, area) => { if (area !== "session") return; if (changes.status) showState(changes.status.newValue); if (changes.latest) showLatest(changes.latest.newValue); });
 chrome.storage.session.get(["status", "latest"]).then(({ status, latest }) => { showState(status); showLatest(latest); });
 look();
-(async () => { ({ token = "" } = await chrome.storage.local.get("token")); if (!token) return show("pair"); try { await load(); } catch (e) { say(e.message); } })();
+(async () => { ({ token = "" } = await chrome.storage.local.get("token")); if (!token && !solo) return show("pair"); try { await load(); } catch (e) { say(e.message); } })();

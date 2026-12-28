@@ -71,4 +71,13 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     .finally(() => { if (message.do !== "state") { busy--; last = Date.now(); } });
   return true;
 });
-setInterval(() => { if (!busy && !download?.worker && Date.now() - last > IDLE) window.close(); }, 15000);
+// In the full extension this page also holds the program, so only the model goes, and engine/host.js closes the page.
+const shared = location.pathname.startsWith("/engine/");
+setInterval(async () => {
+  if (busy || download?.worker || Date.now() - last <= IDLE) return;
+  if (!shared) return window.close();
+  const old = loaded;
+  loaded = null;
+  await old?.llama.exit().catch(() => {});
+}, 15000);
+export const working = () => !!busy || !!download?.worker;

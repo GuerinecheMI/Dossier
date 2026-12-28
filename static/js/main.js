@@ -112,7 +112,7 @@ addEventListener("keydown", (e) => {
 let gone = null;
 addEventListener("dossier:gone", () => {
   if (gone || document.body.dataset.stopped) return;
-  gone = h("div", { class: "gone", role: "alert" }, icon("power"), h("div", {}, h("b", {}, "Dossier isn't running"), h("span", {}, "Start it with the Dossier icon on your desktop. This page carries on by itself.")));
+  gone = h("div", { class: "gone", role: "alert" }, icon("power"), h("div", {}, h("b", {}, "Dossier isn't running"), h("span", {}, state.solo || location.protocol === "chrome-extension:" ? "Your data is safe. If this doesn't go away by itself, close this page and open Dossier from the browser's toolbar." : "Start it with the Dossier icon on your desktop. This page carries on by itself.")));
   document.body.append(gone);
   const retry = async () => { if (!gone) return; try { await api("GET", "/api/state"); } catch { setTimeout(retry, 2000); } };
   setTimeout(retry, 2000);
