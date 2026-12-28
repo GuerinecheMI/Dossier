@@ -12,9 +12,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ai: the source of a function (system, prompt) => reply, which stands in for the browser's built-in AI.
 // har: a saved copy of a real form (measure_forms.js), served instead of the samples. Nothing else is reachable.
 // models: { url, size } of a small file to download instead of the real models.
+// silent: Chrome's built-in AI is there but never answers, as when Chrome can't reach its servers.
 // others: the person allowed the extension to work on every site.
 // full: the full extension from tools/build_extension.py, which has the program inside, in place of one that talks to a port.
-async function launch({ port, token, onSubmit, variantFor = () => null, ai = "", others = false, har = "", models = null, full = false, profile = "" }) {
+async function launch({ port, token, onSubmit, variantFor = () => null, ai = "", others = false, har = "", models = null, full = false, profile = "", silent = false }) {
   assert(port !== 8765, "8765 is the live app");
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "dossier-ext-"));
   const extension = path.join(temp, "extension");
@@ -49,6 +50,10 @@ async function launch({ port, token, onSubmit, variantFor = () => null, ai = "",
   if (models) {
     const file = path.join(extension, "ai", "models.js"), text = fs.readFileSync(file, "utf8");
     fs.writeFileSync(file, text.replace(/size: \d+/g, "size: " + models.size).replace(/url: at\([^)]*\)/g, "url: " + JSON.stringify(models.url)));
+  }
+  if (silent) {
+    const file = path.join(extension, "ai", "engine.js");
+    fs.writeFileSync(file, `Object.defineProperty(globalThis, "LanguageModel", { value: { availability: () => new Promise(() => {}) } });\n${fs.readFileSync(file, "utf8")}`);
   }
   if (ai) {
     const file = path.join(extension, "ai", "engine.js");
