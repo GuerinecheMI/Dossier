@@ -13,7 +13,10 @@
   // "available", "downloadable", "downloading", "unavailable" (this computer or browser setting), or "none" (this browser has none).
   async function state() {
     if (!globalThis.LanguageModel?.availability) return "none";
-    try { return await LanguageModel.availability(KIND); } catch { return "unavailable"; }
+    // Chrome can leave this question open for as long as it can't reach its own servers. No form waits for that.
+    let timer;
+    const late = new Promise((done) => { timer = setTimeout(done, 5000, "checking"); });
+    try { return await Promise.race([LanguageModel.availability(KIND), late]); } catch { return "unavailable"; } finally { clearTimeout(timer); }
   }
   // Which of the two can be asked right now, for example ["model"].
   async function ready() {

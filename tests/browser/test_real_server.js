@@ -52,7 +52,7 @@ const AI = String((system, prompt) => {
 // The full extension: no Python, no port. Dossier is asked from the extension's own page.
 async function inside(options) {
   const w = { sent: [], variants: {}, jobs: 0 };
-  w.browser = await launch({ port: 0, token: "", full: true, others: options.others, ai: options.ai ? AI : "", onSubmit: (d) => w.sent.push(d),
+  w.browser = await launch({ port: 0, token: "", full: true, others: options.others, silent: options.silent, ai: options.ai ? AI : "", onSubmit: (d) => w.sent.push(d),
     variantFor: (url) => Object.entries(w.variants).find(([address]) => url.pathname.startsWith(address))?.[1] });
   w.base = `chrome-extension://${w.browser.extensionId}/index.html?`;
   await w.browser.popup.reload(); // so that the worker looks after it
@@ -90,7 +90,7 @@ async function outside(options) {
   try {
     await until(() => api("GET", "/api/state").catch(() => false), 20000, `for Dossier to start: ${log}`);
     const { token } = await api("GET", "/api/settings");
-    w.browser = await launch({ port, token, others: options.others, ai: options.ai ? AI : "", onSubmit: (d) => w.sent.push(d),
+    w.browser = await launch({ port, token, others: options.others, silent: options.silent, ai: options.ai ? AI : "", onSubmit: (d) => w.sent.push(d),
       variantFor: (url) => Object.entries(w.variants).find(([address]) => url.pathname.startsWith(address))?.[1] });
   } catch (e) {
     await w.close();
@@ -99,8 +99,8 @@ async function outside(options) {
   return w;
 }
 
-async function world({ resume = true, ai = false, others = false } = {}) {
-  const w = await (process.env.FULL ? inside : outside)({ ai, others }), { api } = w;
+async function world({ resume = true, ai = false, others = false, silent = false } = {}) {
+  const w = await (process.env.FULL ? inside : outside)({ ai, others, silent }), { api } = w;
   try {
     const { token, ...settings } = await api("GET", "/api/settings");
     await api("PUT", "/api/settings", { ...settings, auto: false, ai: { ...settings.ai, builtin: ai ? "chrome" : "" } }); // before the profile, so no job site is searched
@@ -217,6 +217,12 @@ test("in the interface: switch on, the pop-up asks, the answers go out", async (
   await page.waitForFunction(() => !document.querySelector("#dock .panelbox"), null, { timeout: 70000 });
   assert.deepStrictEqual(errors, []);
 });
+
+test("a form doesn't wait for a built-in AI that never answers", async (w) => {
+  await w.on();
+  const { item } = await w.through(await w.add("greenhouse"));
+  assert.strictEqual(item.state, "applied", JSON.stringify(item));
+}, { silent: true });
 
 // match answers 409 when it ends the application itself: the person has to hear about it.
 async function refused(w, id, reason, words) {
