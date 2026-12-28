@@ -4,6 +4,7 @@
 
 - The app works on its own: it opens a browser window of its own, fills in and sends applications there, and needs no extension. It uses the Chrome or Edge that is already installed.
 - Settings has “Where forms open”: Dossier's own window, or your browser with the extension.
+- The full extension: Dossier in one install, with no program beside it. It uses the same code, and a backup from the program can be restored in it.
 
 ## 0.2 beta, 28 December 2026
 

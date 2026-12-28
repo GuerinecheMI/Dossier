@@ -1,10 +1,11 @@
 "use strict";
 /* Runs only on Dossier's own page. Tells it that the extension is here, and takes the pairing code from it, so nobody has to copy one. */
 (() => {
+  const solo = !!chrome.runtime.getManifest().options_page; // the full extension: Dossier's page is part of it, so there is nothing to pair
   const say = (data) => window.postMessage(data, location.origin);
   const hello = async () => {
     const { token } = await chrome.storage.local.get("token");
-    say({ dossier: "extension", version: chrome.runtime.getManifest().version, paired: !!token });
+    say({ dossier: "extension", version: chrome.runtime.getManifest().version, paired: solo || !!token });
   };
   addEventListener("message", async (e) => {
     if (e.source !== window || e.origin !== location.origin || typeof e.data !== "object" || !e.data) return;

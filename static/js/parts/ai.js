@@ -120,7 +120,7 @@ export function aiSettings(first) {
   };
   const ollama = () => {
     const model = field({ key: "model", label: "Model", value: s.ai.model, ...(models?.length ? { options: [...(s.ai.model ? [] : [{ value: "", label: "Choose a model" }]), ...new Set([...models, ...(s.ai.model ? [s.ai.model] : [])])] } : { placeholder: "llama3.1:8b" }) });
-    const url = field({ key: "url", label: "Address", value: s.ai.url, hint: "Has to be on this computer" });
+    const url = field({ key: "url", label: "Address", value: s.ai.url, hint: state.solo ? "Has to be on this computer. Ollama refuses extensions until it's started with OLLAMA_ORIGINS=chrome-extension://*" : "Has to be on this computer" });
     model.addEventListener("change", (e) => save({ model: e.target.value.trim() }, model));
     url.addEventListener("change", async (e) => { if (await save({ url: e.target.value.trim() }, url)) look(); });
     return [h("div", { class: "grid" }, model, url), h("div", { class: "acts" }, h("button", { class: "btn", onclick: guard(look) }, "Check Ollama"), note && h("p", { class: "quiet grow", role: "status" }, note))];

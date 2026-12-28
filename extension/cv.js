@@ -4,9 +4,10 @@ import { mount } from "./cv/maker.js";
 const EMPTY = { skills: [], experience: [], projects: [], education: [], languages: [], preferences: {} };
 const { token = "", cv = null } = await chrome.storage.local.get(["token", "cv"]), q = new URLSearchParams(location.search);
 async function app(method, body) {
-  if (!token) return null;
+  const { solo, home } = DossierLink;
+  if (!token && !solo) return null;
   let res;
-  try { res = await fetch("http://127.0.0.1:8765/api/ext/profile", { method, headers: { "X-Dossier-Token": token, "Content-Type": "application/json" }, body: body && JSON.stringify(body) }); } catch { return null; }
+  try { res = await fetch((solo ? "/" : home) + "api/ext/profile", { method, headers: { "X-Dossier-Token": token, "Content-Type": "application/json" }, body: body && JSON.stringify(body) }); } catch { return null; }
   const data = await res.json().catch(() => ({}));
   if (!res.ok && res.status !== 401 && res.status !== 404) throw new Error(data.error || "Dossier had a problem. Try again");
   return res.ok ? data : null; // not paired any more, or an older Dossier

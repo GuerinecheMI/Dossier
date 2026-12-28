@@ -148,7 +148,7 @@ class OwnBrowser(unittest.TestCase):
                 return got
             time.sleep(0.4)
         self.log.flush()
-        self.fail(f"Timed out waiting for {what}. {(self.temp / 'log.txt').read_text(encoding='utf-8')[-2000:]} {self.api('GET', '/api/apply')['items']} {self.own()}")
+        self.fail(f"Timed out waiting for {what}. {(self.temp / 'log.txt').read_text(encoding='utf-8')[-2000:]} {self.api('GET', '/api/apply')['items']} {self.own()} The sites were asked for: {self.sites.seen}")
 
     def own(self):
         return self.api("GET", "/api/apply")["own"]

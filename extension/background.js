@@ -2,9 +2,9 @@
 /* Auto-apply, the extension side. The contract is docs/auto-apply.md. Dossier chooses the job and the answers; this
    opens the form, fills it through form.js, presses submit once and reports what happened. One application at a time.
    What the AI is asked, and by whom, is Dossier's decision too: docs/ai.md. */
-importScripts("ai/engine.js", "ai/models.js");
+importScripts("link.js", "ai/engine.js", "ai/models.js");
 
-const SERVER = "http://127.0.0.1:8765";
+const { solo } = DossierLink; // the program runs inside this extension
 const HOSTS = ["boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io", "job-boards.eu.greenhouse.io", "job-boards.anz.greenhouse.io",
   "jobs.lever.co", "jobs.eu.lever.co", "jobs.ashbyhq.com", "apply.workable.com"];
 const LIMITS = { load: 30000, upload: 45000, options: 8000, outcome: 45000, fill: 240000, ai: 300000 };
@@ -46,8 +46,7 @@ async function server(path, body) {
   const { token = "" } = await chrome.storage.local.get("token");
   let res;
   try {
-    res = await fetch(`${SERVER}/api/ext/${path}`, { method: "POST", signal: AbortSignal.timeout(25000),
-      headers: { "X-Dossier-Token": token, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    res = await DossierLink.post(`/api/ext/${path}`, body, token);
   } catch {
     throw Object.assign(new Error("Dossier isn't running"), { offline: true });
   }
@@ -68,14 +67,9 @@ async function report(body) {
 }
 // ---------- the AI ----------
 // The downloaded model runs in a page of its own that nobody sees, see ai/local.js. It is only opened when there is something to do.
-let opening = null;
 async function model(what, more = {}) {
-  const open = async () => (await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] })).length > 0;
-  if (!(await open())) {
-    if (what === "state") return DossierModels.here();
-    opening ||= chrome.offscreen.createDocument({ url: "ai/local.html", reasons: ["WORKERS"], justification: "Runs the AI model you downloaded, on this computer" }).finally(() => { opening = null; });
-    await opening;
-  }
+  if (what === "state" && !(await DossierLink.isOpen())) return DossierModels.here();
+  await DossierLink.open();
   const awake = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
   try {
     const got = await chrome.runtime.sendMessage({ ...more, to: "local", do: what });
@@ -708,7 +702,7 @@ async function onBar(tabId, what, id) {
   const { left = [] } = await chrome.storage.session.get("left"), run = left.find((x) => x.tabId === tabId && x.check);
   if (what === "next") {
     const at = run ? left.indexOf(run) : -1, rest = [...left.slice(at + 1), ...left.slice(0, Math.max(0, at))].filter((x) => x.check);
-    if (rest.length) await bringUp(rest[0].tabId); else { const [home] = await chrome.tabs.query({ url: `${SERVER}/*` }); if (home) await bringUp(home.id); }
+    if (rest.length) await bringUp(rest[0].tabId); else { const home = await DossierLink.tab(); if (home != null) await bringUp(home); }
     if (!run) await chrome.tabs.remove(tabId).catch(() => {}); // it was sent, so its tab has done its work
     return tick();
   }
@@ -794,15 +788,23 @@ async function next() {
     await work(got.tasks);
   }
 }
-async function tick() {
+// The full extension sleeps when there is nothing to do. It's woken for the next search, and now and then for applications in line.
+const NAP = 600;
+async function asleep() {
+  if (!solo || (await DossierLink.isOpen())) return false;
+  const { wake = 0, outbox = [] } = await chrome.storage.local.get(["wake", "outbox"]);
+  return Date.now() < wake && !outbox.length;
+}
+async function tick(asked = false) {
   checkLeft().catch(() => {});
   if (working) return;
   working = true;
   try {
     const { run } = await chrome.storage.session.get("run");
     if (run) await recover(run);
+    if (!asked && (await asleep())) return;
     const { token } = await chrome.storage.local.get("token");
-    if (!token) return await setStatus({ text: "Pair the extension with Dossier first" });
+    if (!token && !solo) return await setStatus({ text: "Pair the extension with Dossier first" });
     await flush();
     const { task, why } = await next();
     if (task) return await apply(task);
@@ -822,15 +824,17 @@ chrome.alarms.onAlarm.addListener((a) => { if (a.name === "poll") return tick();
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await ensureAlarm();
   if (reason !== "install" || chrome.runtime.getManifest().version_name === "app") return;
-  try { await fetch(SERVER, { signal: AbortSignal.timeout(5000) }); } catch { return; } // nothing to show while Dossier is stopped
-  await chrome.tabs.create({ url: `${SERVER}/#/connect` });
+  if (solo) return void chrome.tabs.create({ url: DossierLink.home });
+  try { await fetch(DossierLink.home, { signal: AbortSignal.timeout(5000) }); } catch { return; } // nothing to show while Dossier is stopped
+  await chrome.tabs.create({ url: `${DossierLink.home}#/connect` });
 });
 chrome.runtime.onStartup.addListener(ensureAlarm);
 // A code is only kept when Dossier takes it, so a wrong one never replaces one that works.
 async function pair(token) {
+  if (solo) return true;
   const { token: old } = await chrome.storage.local.get("token");
   try {
-    const res = await fetch(`${SERVER}/api/ext/jobs`, { headers: { "X-Dossier-Token": token }, signal: AbortSignal.timeout(10000) });
+    const res = await fetch(`${DossierLink.home}api/ext/jobs`, { headers: { "X-Dossier-Token": token }, signal: AbortSignal.timeout(10000) });
     if (!res.ok) return false;
   } catch { return false; }
   if (token !== old) await chrome.storage.local.set({ token });
@@ -838,7 +842,7 @@ async function pair(token) {
   return true;
 }
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (message?.type === "pair" && sender.id === chrome.runtime.id && sender.origin === SERVER) {
+  if (message?.type === "pair" && DossierLink.ours(sender)) {
     pair(String(message.token)).then(reply);
     return true;
   }
@@ -846,15 +850,15 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     onBar(sender.tab.id, message.what, message.id).catch(() => {}).then(() => reply(true));
     return true;
   }
-  if (message?.type === "model" && sender.id === chrome.runtime.id && sender.origin === SERVER) { // Dossier's own page, through pair.js
+  if (message?.type === "model" && DossierLink.ours(sender)) { // Dossier's own page, through pair.js
     model(message.do, { which: message.which, task: message.task }).then((value) => reply({ value }), (e) => reply({ error: e.message }));
     return true;
   }
-  if (message?.type === "begin" && sender.id === chrome.runtime.id && sender.origin === SERVER) { // the person pressed the button and wants to see the first form
-    chrome.storage.session.set({ front: true }).then(() => { reply(true); tick(); });
+  if (message?.type === "begin" && DossierLink.ours(sender)) { // the person pressed the button and wants to see the first form
+    chrome.storage.session.set({ front: true }).then(() => { reply(true); tick(true); });
     return true;
   }
-  if (message?.type === "show" && sender.id === chrome.runtime.id && sender.origin === SERVER) {
+  if (message?.type === "show" && DossierLink.ours(sender)) {
     (async () => {
       const { left = [] } = await chrome.storage.session.get("left");
       const tab = await chrome.tabs.update(left.find((x) => x.job_id === message.job_id).tabId, { active: true });
@@ -863,8 +867,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     })().catch(() => false).then(reply);
     return true;
   }
+  if (message?.type === "rest" && solo && DossierLink.ours(sender)) { // the program inside has nothing left to do and is about to close
+    chrome.storage.local.set({ wake: Date.now() + 1000 * Math.min(message.due, message.on ? NAP : Infinity) }).then(() => reply(true));
+    return true;
+  }
   if (message?.type !== "look" || sender.id !== chrome.runtime.id) return;
-  chrome.storage.session.set({ waiting: 0 }).then(badge).then(() => { reply(true); tick(); });
+  chrome.storage.session.set({ waiting: 0 }).then(badge).then(() => { reply(true); tick(true); });
   return true;
 });
 ensureAlarm();

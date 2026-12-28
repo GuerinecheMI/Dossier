@@ -7,6 +7,9 @@ Two parts:
 
 There are no packages and no build step.
 
+The **full extension** is a second way to install the same code: the program runs inside the extension, and nothing else is needed.
+See [full-extension.md](full-extension.md).
+
 ```mermaid
 flowchart LR
   sites[Job sites and careers pages] --> program[Program: finds, scores, writes, decides]
@@ -40,6 +43,8 @@ flowchart LR
 | `static/` | The interface. See [interface.md](interface.md) |
 | `extension/background.js` | Runs auto-apply |
 | `extension/form.js`, `extension/page.js`, `extension/bar.js` | Read and fill a form, fill by hand, and the bar on a form you check |
+| `extension/link.js` | How the extension reaches the program: on this computer, or inside itself |
+| `extension/engine/` | Runs `app/` inside the full extension. See [full-extension.md](full-extension.md) |
 | `extension/pair.js` | The link between Dossier's page and the extension |
 | `extension/cv/` | Makes a profile from GitHub, LinkedIn's PDF or an old resume. Shared with the interface |
 | `extension/ai/` | The AI in the browser. `engine.js` is shared with the interface, `llama/` is wllama |

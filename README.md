@@ -12,9 +12,9 @@
   <img src="https://img.shields.io/badge/python-3.9%2B-black.svg" alt="Python 3.9 or newer">
 </p>
 
-Dossier is a small program that runs on your own computer. It searches job sites and careers pages, scores every job against your profile, prepares a letter and a resume for the ones you like, and fills in the application forms in a browser window of its own. You press submit, or let it send applications within limits you set.
+Dossier runs on your own computer, as an app with a browser window of its own or as an extension in the browser you use. It searches job sites and careers pages, scores every job against your profile, prepares a letter and a resume for the ones you like, and fills in the application forms. You press submit, or let it send applications within limits you set.
 
-There is no account and no subscription. Your profile, resumes and applications stay in one file on your computer.
+There is no account and no subscription. Your profile, resumes and applications stay on your computer.
 
 ![The Jobs screen: a list of jobs with scores, and one job with the reasons for its score](docs/images/jobs.png)
 
@@ -42,6 +42,26 @@ Dossier is in beta. The current version is 0.2. Please read this before you rely
 - The extension isn't in the Chrome Web Store. If you want to use it, you load it from this folder.
 
 ## Install
+
+There are two ways, with the same screens and the same results. A backup from one can be restored in the other.
+
+| | Full extension | App |
+|---|---|---|
+| You install | One browser extension | Python and Dossier |
+| Forms open | In tabs of your browser | In tabs of its own window |
+| It works | While your browser is open | By itself, also with your browser closed |
+
+### Full extension
+
+You need Chrome or Edge 137 or newer. It's new, and hasn't been tried on the live job sites yet.
+
+1. Unpack the ZIP named `dossier-extension` from the [releases](https://github.com/GuerinecheMI/Dossier/releases). If the latest release doesn't have one yet, make it with `python tools/build_extension.py`.
+2. Open `chrome://extensions`, turn on Developer mode, press **Load unpacked** and choose the unpacked folder.
+3. Dossier opens by itself and helps you make your profile.
+
+Your data is kept inside the extension, so removing it deletes your data. Save a backup now and then. More in [docs/full-extension.md](docs/full-extension.md).
+
+### App
 
 You need [Python 3.9 or newer](https://www.python.org/downloads/) and Chrome or Edge. There is nothing else to install.
 
@@ -95,7 +115,7 @@ No AI ever gets your name, email, phone or links. What it writes is checked agai
 
 ## Privacy
 
-- The program listens only on your own computer, and other websites are refused.
+- The program listens only on your own computer, and other websites are refused. The full extension doesn't listen at all.
 - There are no analytics and nothing is loaded from outside.
 - What leaves your computer: requests to job sites and companies' public pages, your GitHub name if you import from GitHub, the applications you send, and what the AI you chose needs.
 
@@ -108,6 +128,7 @@ Contributions are welcome, and small ones count: a careers page that isn't read,
 | Read | About |
 |---|---|
 | [Architecture](docs/architecture.md) | Which file does what, and how a job moves through Dossier |
+| [The full extension](docs/full-extension.md) | How the program runs inside the browser |
 | [Auto-apply](docs/auto-apply.md) | How the program and the extension talk to each other |
 | [The app's own browser](docs/own-browser.md) | How Dossier opens and runs its own tabs |
 | [Finding forms](docs/finding-forms.md) | From a listing to its form, and how that is measured |
@@ -117,4 +138,4 @@ Contributions are welcome, and small ones count: a careers page that isn't read,
 
 ## License
 
-[MIT](LICENSE). The extension includes [wllama](https://github.com/ngxson/wllama), also under the MIT license, see `extension/ai/llama/LICENSE`. The model it can download, Qwen3.5 2B, comes from Hugging Face under its own license, Apache 2.0.
+[MIT](LICENSE). The extension includes [wllama](https://github.com/ngxson/wllama), also under the MIT license, see `extension/ai/llama/LICENSE`. The full extension also includes [Pyodide](https://github.com/pyodide/pyodide), under the MPL 2.0 license. The model it can download, Qwen3.5 2B, comes from Hugging Face under its own license, Apache 2.0.

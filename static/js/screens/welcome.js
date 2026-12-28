@@ -225,7 +225,7 @@ export default {
       };
       const wake = () => { if (!document.hidden && waitingFor) look(); };
       document.addEventListener("visibilitychange", wake);
-      const linkedin = tile("linkedin", "LinkedIn", "person", "On your profile, press Resources or More, then Save to PDF. Dossier picks the file up by itself.",
+      const linkedin = tile("linkedin", "LinkedIn", "person", "On your profile, press Resources or More, then Save to PDF. " + (state.solo ? "Then drop the file on this page." : "Dossier picks the file up by itself."),
         h("button", { type: "button", class: "btn", onclick: guard(async () => { window.open("https://www.linkedin.com/in/me/", "_blank", "noopener"); const { watching } = await post("/api/setup/watch"); tell("linkedin", watching ? "Waiting for your PDF" : "Save the PDF, then drop it here", watching ? "busy" : ""); if (watching) look(); }) }, "Open my profile", icon("out", 17)));
       /* a file, dropped anywhere */
       const files = async (list) => { for (const f of list) await work("file", `Reading ${f.name}`, async () => readFile(f.name, new Uint8Array(await f.arrayBuffer()))); };
