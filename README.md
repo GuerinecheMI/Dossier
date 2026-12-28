@@ -76,7 +76,7 @@ Computers differ, so every AI is optional and all of them are off at first. With
 |---|---|---|---|
 | None | Free | Nothing | Nowhere |
 | Chrome's built-in AI | Free | Chrome with 22 GB of free space and a strong enough computer | Stays on your computer |
-| A model the extension downloads | Free | A 1.3 GB download, and patience without a good graphics card | Stays on your computer |
+| A model the extension downloads | Free | A 1.3 GB download, and patience without a good graphics card. [Writes simply, and often leaves questions to you](docs/ai.md#tested-and-not-tested) | Stays on your computer |
 | Ollama | Free | [Ollama](https://ollama.com) and a model | Stays on your computer |
 | Your own Cloudflare relay | Free within Cloudflare's daily allowance | A Cloudflare account and a [short setup](relay/README.md) | Your Cloudflare account |
 | Your own OpenAI or Anthropic key | You pay the company | An API key | That company |

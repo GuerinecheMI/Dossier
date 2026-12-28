@@ -82,4 +82,15 @@ A task is `{id, kind, by}`, and with `by: "builtin"` also `{with, system, prompt
 `tests/test_ai.py` and `tests/browser/test_real_server.js` use replies made up for the test. `tests/browser/test_ai_settings.js` downloads and runs the tiny model
 in a real browser, and talks to the relay with a stand-in for Cloudflare's AI.
 
-Not tested yet: the writing of any real model, and a relay that is really deployed. If you try one, please say in an issue how it went.
+The downloaded model was tried on 28 December 2026: two invented people, two letters, four answers and two resumes, compared with the same eight texts written by
+Claude Opus 5.6. Claude also did the scoring, out of 10 per text, and knew which was which, so take the numbers as rough.
+
+- After Dossier's checks, Qwen3.5 2B reached about a quarter of the points. It left three of the four answers empty, one letter was refused for claiming too much, and one resume line was swapped for a wrong one.
+- Of 24 unusual field labels in several languages it named 17 correctly.
+- The 0.8B version named 6 of 24 and left all four answers empty, so Dossier doesn't offer it.
+- Asking for the answer before `known` makes the 2B model answer more often, but it then said it had used a program that wasn't in the profile. That's why `known` comes first.
+- On four processor cores without a graphics card, a text took 20 to 70 seconds.
+
+So the downloaded model is a private, free helper for simple drafts, not a replacement for a large one.
+
+Not tested yet: the writing of Chrome's built-in AI, Ollama, OpenAI, Anthropic or Cloudflare's model, and a relay that is really deployed. If you try one, please say in an issue how it went.
