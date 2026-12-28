@@ -45,7 +45,7 @@ Dossier is young. Please read this before you rely on it.
 
 You need [Python 3.9 or newer](https://www.python.org/downloads/) and Chrome or Edge. There is nothing else to install.
 
-1. Download the [latest release](https://github.com/GuerinecheMI/Dossier/releases/latest) and unpack it, or clone the repository:
+1. [Download the ZIP](https://github.com/GuerinecheMI/Dossier/archive/refs/heads/main.zip) and unpack it, or clone the repository:
 
    ```
    git clone https://github.com/GuerinecheMI/Dossier.git
