@@ -76,10 +76,19 @@ Computers differ, so every AI is optional and all of them are off at first. With
 |---|---|---|---|
 | None | Free | Nothing | Nowhere |
 | Chrome's built-in AI | Free | Chrome with 22 GB of free space and a strong enough computer | Stays on your computer |
-| A model the extension downloads | Free | A 1.3 GB download, and patience without a good graphics card. [Writes simply, and often leaves questions to you](docs/ai.md#tested-and-not-tested) | Stays on your computer |
+| An open-source model inside the extension, [Qwen3.5 2B](https://huggingface.co/Qwen) | Free | A 1.3 GB download, and patience without a good graphics card | Stays on your computer |
 | Ollama | Free | [Ollama](https://ollama.com) and a model | Stays on your computer |
 | Your own Cloudflare relay | Free within Cloudflare's daily allowance | A Cloudflare account and a [short setup](relay/README.md) | Your Cloudflare account |
 | Your own OpenAI or Anthropic key | You pay the company | An API key | That company |
+
+Dossier doesn't make or sell an AI model. It uses the one you pick for the writing and for form fields it doesn't recognise. We compared the open-source models with Claude Opus 5.6 on the same eight letters, answers and resumes:
+
+| Model | Points, with Claude at 100% | Answers written | Unusual form labels understood |
+|---|---|---|---|
+| Qwen3.5 2B, the one Dossier uses | about 27% | 1 of 4 | 17 of 24 |
+| Qwen3.5 0.8B, not used | about 21% | 0 of 4 | 6 of 24 |
+
+Claude did the scoring, so these are rough. It's a small helper for simple drafts, and a larger model should write better. How it was done is in [docs/ai.md](docs/ai.md#tested-and-not-tested).
 
 No AI ever gets your name, email, phone or links. What it writes is checked against your profile, and invented skills, numbers and employers are turned down or pointed out. More in [docs/ai.md](docs/ai.md).
 
