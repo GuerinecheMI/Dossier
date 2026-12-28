@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0, 28 December 2026
+## 0.2 beta, 28 December 2026
 
 The first public release.
 

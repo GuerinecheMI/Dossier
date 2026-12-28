@@ -34,7 +34,7 @@ The pictures show an invented person and invented companies.
 
 ## Status
 
-Dossier is young. Please read this before you rely on it.
+Dossier is in beta. The current version is 0.2. Please read this before you rely on it.
 
 - The automated tests cover scoring, resumes, form filling and sending, on **sample forms only**. No real application has been sent with it yet, so watch the first few closely.
 - In a measurement on 28 December 2026, 81% of 300 random listings led to a form without help. On saved copies of 56 real forms, it filled in 237 of 238 name, contact and resume fields, but only about half of all required fields. The rest were mostly opinions, experience and consent, which are yours to answer.
@@ -76,10 +76,19 @@ Computers differ, so every AI is optional and all of them are off at first. With
 |---|---|---|---|
 | None | Free | Nothing | Nowhere |
 | Chrome's built-in AI | Free | Chrome with 22 GB of free space and a strong enough computer | Stays on your computer |
-| A model the extension downloads | Free | A 1.3 GB download, and patience without a good graphics card. [Writes simply, and often leaves questions to you](docs/ai.md#tested-and-not-tested) | Stays on your computer |
+| An open-source model inside the extension, [Qwen3.5 2B](https://huggingface.co/Qwen) | Free | A 1.3 GB download, and patience without a good graphics card | Stays on your computer |
 | Ollama | Free | [Ollama](https://ollama.com) and a model | Stays on your computer |
 | Your own Cloudflare relay | Free within Cloudflare's daily allowance | A Cloudflare account and a [short setup](relay/README.md) | Your Cloudflare account |
 | Your own OpenAI or Anthropic key | You pay the company | An API key | That company |
+
+Dossier doesn't make or sell an AI model. It uses the one you pick for the writing and for form fields it doesn't recognise. We compared the open-source models with Claude Opus 5.6 on the same eight letters, answers and resumes:
+
+| Model | Points, with Claude at 100% | Answers written | Unusual form labels understood |
+|---|---|---|---|
+| Qwen3.5 2B, the one Dossier uses | about 27% | 1 of 4 | 17 of 24 |
+| Qwen3.5 0.8B, not used | about 21% | 0 of 4 | 6 of 24 |
+
+Claude did the scoring, so these are rough. It's a small helper for simple drafts, and a larger model should write better. How it was done is in [docs/ai.md](docs/ai.md#tested-and-not-tested).
 
 No AI ever gets your name, email, phone or links. What it writes is checked against your profile, and invented skills, numbers and employers are turned down or pointed out. More in [docs/ai.md](docs/ai.md).
 

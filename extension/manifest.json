@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Dossier form filler",
-  "version": "3.0",
+  "version": "0.2",
+  "version_name": "0.2 beta",
   "description": "Makes your CV from GitHub, LinkedIn's PDF or an old CV, fills job application forms from the Dossier app on this computer, and sends them when you turn auto-apply on in Dossier.",
   "permissions": ["activeTab", "scripting", "storage", "alarms", "notifications", "offscreen"],
   "host_permissions": [
