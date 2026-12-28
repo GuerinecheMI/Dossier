@@ -1,5 +1,9 @@
 # Changelog
 
+## Not released yet
+
+- The full extension: Dossier in one install, with no program beside it. It uses the same code, and a backup from the program can be restored in it.
+
 ## 0.2 beta, 28 December 2026
 
 The first public release.

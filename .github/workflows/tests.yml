@@ -33,4 +33,5 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
+      - run: python3 tools/build_extension.py --check
       - run: node --test tests/cv/cv.test.mjs relay/worker.test.mjs

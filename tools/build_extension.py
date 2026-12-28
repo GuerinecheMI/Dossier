@@ -25,15 +25,16 @@ OUT = ROOT / "dist"
 PYODIDE = "https://registry.npmjs.org/pyodide/-/pyodide-314.0.8.tgz"
 CHECKSUM = "74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnGo0oq7YHSVUpHsoarLQ=="  # sha512, as npm gives it
 PARTS = ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json")
-VERSION = "1.1.0"
+VERSION = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))["version"]
 
-# Where jobs are read and forms are. Anything else is asked for with the "Allow other sites" button.
+# Where jobs are read, and at the end where a person's own Cloudflare relay is. Anything else is asked for with the "Allow other sites" button.
 SITES = """
 himalayas.app weworkremotely.com remoteok.com remotive.com jobicy.com 4dayweek.io remotefirstjobs.com www.arbeitnow.com www.workingnomads.com
 www.workwithindies.com www.realworkfromanywhere.com www.python.org www.jobs4dz.com www.golangprojects.com www.fossjobs.net remowork.life remoteyeah.com
 jobs.wordpress.net cryptocurrencyjobs.co builtwithdjango.com hn.algolia.com news.ycombinator.com raw.githubusercontent.com api.github.com
 boards-api.greenhouse.io api.lever.co api.eu.lever.co api.ashbyhq.com *.teamtailor.com *.jobs.personio.de *.jobs.personio.com *.bamboohr.com *.breezy.hr
 *.pinpointhq.com *.rippling.com *.recruitee.com *.homerun.co
+*.workers.dev
 """.split()
 
 
@@ -54,7 +55,7 @@ def pyodide():
 
 def manifest():
     m = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
-    m.update(name="Dossier", version=VERSION, minimum_chrome_version="137", options_page="index.html",
+    m.update(name="Dossier", minimum_chrome_version="137", options_page="index.html",
              description="Finds jobs that match your profile, tailors your resume and fills in the application forms. Everything stays in your browser.")
     del m["content_scripts"]  # it only links the extension to the program
     m["host_permissions"] = [h for h in m["host_permissions"] if not h.startswith("http://")] + [f"https://{s}/*" for s in SITES]
@@ -100,6 +101,9 @@ def build(out=OUT / "dossier-extension"):
     (engine / "python").mkdir()
     for name, data in pyodide().items():
         (engine / "python" / name).write_bytes(data)
+    (engine / "python" / "LICENSE.txt").write_text(
+        "Pyodide, unchanged, from " + PYODIDE + "\nLicense: Mozilla Public License 2.0, https://www.mozilla.org/MPL/2.0/\nSource: https://github.com/pyodide/pyodide\n"
+        "It contains CPython, under the Python Software Foundation License, https://docs.python.org/3/license.html\n", encoding="utf-8")
     (out / "manifest.json").write_text(json.dumps(manifest(), indent=2) + "\n", encoding="utf-8")
     shutil.copy(ROOT / "LICENSE", out / "LICENSE")
     return out

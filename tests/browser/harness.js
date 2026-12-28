@@ -41,6 +41,11 @@ async function launch({ port, token, onSubmit, variantFor = () => null, ai = "",
     delete manifest.optional_host_permissions;
     fs.writeFileSync(file, JSON.stringify(manifest));
   }
+  if (full && models) { // the tests' relay is on this computer, in place of *.workers.dev
+    const file = path.join(extension, "manifest.json"), manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+    manifest.host_permissions.push("http://127.0.0.1/*");
+    fs.writeFileSync(file, JSON.stringify(manifest));
+  }
   if (models) {
     const file = path.join(extension, "ai", "models.js"), text = fs.readFileSync(file, "utf8");
     fs.writeFileSync(file, text.replace(/size: \d+/g, "size: " + models.size).replace(/url: at\([^)]*\)/g, "url: " + JSON.stringify(models.url)));
