@@ -4,6 +4,7 @@
 globalThis.DossierBar ||= (() => {
   const host = document.createElement("div");
   host.style.cssText = "all: initial; position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483647;";
+  host.dossier = true; // form.js looks inside such parts of a page, but not here
   const root = host.attachShadow({ mode: "open" });
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
   const css = el("style", "", `
@@ -28,5 +29,6 @@ globalThis.DossierBar ||= (() => {
     root.replaceChildren(css, bar);
     if (!host.isConnected) document.documentElement.append(host);
     document.documentElement.style.scrollPaddingBottom = "140px";
+    document.documentElement.style.paddingBottom = `${host.offsetHeight || 140}px`; // so that the end of the page can be scrolled clear of the bar
   };
 })();

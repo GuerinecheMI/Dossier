@@ -7,7 +7,7 @@ import re
 import unicodedata
 from urllib.parse import urlsplit
 
-from . import core, facts, sources
+from . import core, facts, history, sources
 
 LABEL_LIMIT = 2000
 OPTION_LIMIT = 300
@@ -120,6 +120,10 @@ def _clean(text):
     return "".join(c for c in text if unicodedata.category(c)[0] != "C").strip()
 
 
+# Short forms that people and forms use for the same word.
+SHORT = {"yrs": "years", "yr": "year", "exp": "experience", "univ": "university", "mgmt": "management", "dept": "department", "qty": "quantity", "tel": "telephone", "approx": "approximately"}
+
+
 def _tokens(text):
     text = _clean(text).replace("’", "'")
     for pattern, name in COUNTRIES:
@@ -128,7 +132,7 @@ def _tokens(text):
     text = re.sub(r"\bcan't\b", "can not", text)
     text = re.sub(r"\bwon't\b", "will not", text)
     text = re.sub(r"n't\b", " not", text).replace("cannot", "can not")
-    return [w for w in re.findall(r"[\w+#]+|[$€£¥%<>=]", text) if w not in FILLER]
+    return [SHORT.get(w, w) for w in re.findall(r"[\w+#]+|[$€£¥%<>=]", text.replace("&", " and ").replace("e-mail", "email")) if w not in FILLER]
 
 
 def same_question(a, b):
@@ -221,15 +225,24 @@ DIRECT = (
     (r"((what is )?your )?(current )?(city|town)( ?/ ?(town|city))?|city ?/ ?town( ?/ ?\w+)?|city or town|town or city|ville|stadt|wohnort|ciudad|citt[àa]|cidade|woonplaats", "city"),
     (r"(what is your )?(current )?country( of residence)?|country ?/ ?region|country or region|nation|pays( de r[ée]sidence)?|land|pa[íi]s|paese|((in|from) )?(which|what) country (do|are|will) you (currently )?(live|reside|based|located|living|residing|work|working)( in| from)?", "country"),
     (r"((what is )?your )?(current )?location( \(city\))?|where are you (currently )?(based|located)|what is your (current )?(location|country, city,? and time ?zone|country and city|city and country)|what is your current country, city,? and time ?zone", "location"),
+    (r"((your|home|current|mailing|postal|residential|permanent|full) )*address( line)?|adresse( postale)?|anschrift|direcci[óo]n|indirizzo", "address"),
+    (r"((your|home|current|mailing|residential) )*(street( name| number)?( and (house )?number)?( address)?|address line ?(1|one)|address ?1)|stra(ß|ss)e( und hausnummer)?", "street"),
+    (r"(your )?((zip|postal|post) ?code|zip|postcode)( ?(/|or) ?(zip|postal|post)( ?code)?)*|code postal|plz|postleitzahl|c[óo]digo postal", "postcode"),
+    (r"(your )?(state|province)( ?(/|or|,) ?(state|province|region|territory|county))*|state of residence|bundesland|wilaya", "region"),
     (r"(cover letter|covering letter|motivation letter|lettre de motivation|anschreiben|motivationsschreiben|"
      r"carta de (presentaci[óo]n|motivaci[óo]n|apresenta[çc][ãa]o)|lettera di (presentazione|motivazione)|motivatiebrief)|message to (the )?(hiring|recruit).*", "letter"),
 )
 
 
+DIRECT_KEYS = {key: pattern for pattern, key in DIRECT}
+
 # What a page itself says a field is for, in the autofill hints meant for browsers. Pages get them wrong, so a hint only counts
 # for a short label that can't be about anybody or anything else.
 HINTS = {"given-name": "first_name", "family-name": "last_name", "name": "full_name", "email": "email", "tel": "phone",
-         "country-name": "country", "address-level2": "city"}
+         "country-name": "country", "country": "country", "address-level2": "city", "address-level1": "region", "postal-code": "postcode", "street-address": "street",
+         "address-line1": "street"}
+# The country code of a phone number, as a list to choose from.
+DIAL = re.compile(r"((mobile |cell )?phone |country )?(country |dial(l)?ing |calling )?(phone )?code|phone country( code)?", re.I)
 SOMEBODY = re.compile(r"refer|emergency|supervisor|manager|employer|company|school|universit|recruiter|parent|spouse|friend|contact person|alternat|"
                       r"other|secondary|job|previous|user ?name|nick", re.I)
 
@@ -278,9 +291,13 @@ def choose(value, options, multiple=False, loose=False):
     return list(dict.fromkeys(picks)) if picks and None not in picks else None
 
 
-def typed(value, kind):
-    """A free value checked against the field's type. None if it doesn't fit."""
+def typed(value, kind, layout=""):
+    """A free value checked against the field's type. None if it doesn't fit. layout is how a text box wants a date, such as DD/MM/YYYY."""
     value = str(value or "").strip()
+    if layout and re.fullmatch(r"\d{4}-\d\d-\d\d", value):
+        return history.laid_out(value, kind, layout)
+    if kind == "month":
+        return value[:7] if re.fullmatch(r"\d{4}-\d\d(-\d\d)?", value) else None
     if kind == "number":
         if re.fullmatch(r"-?\d{1,3}(,\d{3})+(\.\d+)?", value):
             value = value.replace(",", "")
@@ -290,6 +307,45 @@ def typed(value, kind):
     if kind == "email":
         return value if "@" in value else None
     return value or None
+
+
+# Two letters stand for one state or province only when the person's country says which list they are from. From JobAppAgent, see NOTICES.md.
+STATES = {"united states": dict(x.split(":") for x in (
+    "AL:Alabama,AK:Alaska,AZ:Arizona,AR:Arkansas,CA:California,CO:Colorado,CT:Connecticut,DE:Delaware,DC:District of Columbia,FL:Florida,GA:Georgia,HI:Hawaii,ID:Idaho,"
+    "IL:Illinois,IN:Indiana,IA:Iowa,KS:Kansas,KY:Kentucky,LA:Louisiana,ME:Maine,MD:Maryland,MA:Massachusetts,MI:Michigan,MN:Minnesota,MS:Mississippi,MO:Missouri,MT:Montana,"
+    "NE:Nebraska,NV:Nevada,NH:New Hampshire,NJ:New Jersey,NM:New Mexico,NY:New York,NC:North Carolina,ND:North Dakota,OH:Ohio,OK:Oklahoma,OR:Oregon,PA:Pennsylvania,PR:Puerto Rico,"
+    "RI:Rhode Island,SC:South Carolina,SD:South Dakota,TN:Tennessee,TX:Texas,UT:Utah,VT:Vermont,VA:Virginia,WA:Washington,WV:West Virginia,WI:Wisconsin,WY:Wyoming").split(",")),
+    "canada": dict(x.split(":") for x in ("AB:Alberta,BC:British Columbia,MB:Manitoba,NB:New Brunswick,NL:Newfoundland and Labrador,NS:Nova Scotia,NT:Northwest Territories,"
+                                          "NU:Nunavut,ON:Ontario,PE:Prince Edward Island,QC:Quebec,SK:Saskatchewan,YT:Yukon").split(","))}
+
+
+def other_names(key, value, profile, options):
+    """The option that is the same country or state under another name: "USA" for United States, "Texas" for TX."""
+    home = facts.countries(profile.get("country") or "")
+    if key == "country":
+        name = facts.countries(value)
+        hits = [o for o in options if len(name) == 1 and re.fullmatch(rf"(?:the )?(?:{facts.COUNTRIES[next(iter(name))]})(?: of america)?(?: \(\w+\))?\.?", o.strip(), re.I)]
+    elif key == "region" and len(home) == 1:
+        codes = STATES.get(next(iter(home)), {})
+        full = next((n for c, n in codes.items() if value.strip().lower() in (c.lower(), n.lower())), None)
+        hits = [o for o in options if full and (o.strip().lower() == full.lower() or codes.get(o.strip().upper()) == full or re.fullmatch(rf"{full}\W+[A-Z]{{2}}\W*|[A-Z]{{2}}\W+{full}", o.strip(), re.I))]
+    else:
+        return None
+    return hits[0] if len(hits) == 1 else None
+
+
+def dial_code(phone, country, options):
+    """The option with the code this number starts with. Several countries share +1, and then the person's country decides."""
+    number, found = re.sub(r"[^\d+]", "", phone or ""), []
+    for o in options:
+        m = re.search(r"\+\s?(\d[\d ]{0,4})", o)
+        code = re.sub(r"\D", "", m[1]) if m else ""
+        if code and number.startswith("+" + code):
+            found.append((len(code), o))
+    best = [o for n, o in found if n == max(n for n, _ in found)]
+    if len(best) > 1:
+        best = [o for o in best if country and facts.countries(o) == facts.countries(country) != set()]
+    return best[0] if len(best) == 1 else None
 
 
 def saved(question, answers, exact=False):
@@ -338,19 +394,24 @@ def _pays(label, amount):
     return (not asked or bool(asked & given)) and (not spoken or _same_period(label, amount))
 
 
-def assist_form(fields, profile, answers, letter, job, resume, aliases=None, drafts=None):
+def assist_form(fields, profile, answers, letter, job, resume, aliases=None, drafts=None, around=None):
     """The same for a form that the person checks and sends: nothing stops it, and there may be guesses, which get marked.
 
     Returns {"values", "files", "guesses", "questions"}. Consent, permits, pay, private and secret matters are never guessed.
     """
-    plan = plan_form(fields, profile, answers, letter, job, resume, aliases, drafts)
-    guesses, rest = {}, []
+    plan = plan_form(fields, profile, answers, letter, job, resume, aliases, drafts, around)
+    guesses, rest, places = {}, [], history.places(around or fields)
     for f in fields:
         fid, label = str(f["id"]), clean_label(f.get("label"))
         if label in (aliases or {}) and fid in plan["values"]:  # an AI said what this field asks for, so the person should look
             guesses[fid] = plan["values"].pop(fid)
             continue
         if fid in plan["values"] or fid in plan["files"]:
+            continue
+        if fid in places:  # about one school or past job, where a guess from anywhere else would be wrong
+            value = history.answer(places[fid], f, profile, guess=True)
+            if value:
+                guesses[fid] = value
             continue
         kind, options = str(f.get("type") or "text"), [str(o) for o in f.get("options") or []]
         known = None if kind == "checkbox" or SECRET.search(label) or CONSENT.search(label) or DEMOGRAPHIC.search(label) else facts.answer(label, kind, options, profile, job, _pays)
@@ -373,9 +434,10 @@ def assist_form(fields, profile, answers, letter, job, resume, aliases=None, dra
     return {"values": plan["values"], "files": plan["files"], "guesses": guesses, "questions": plan["questions"], "written": plan["written"]}
 
 
-def plan_form(fields, profile, answers, letter, job, resume, aliases=None, drafts=None):
+def plan_form(fields, profile, answers, letter, job, resume, aliases=None, drafts=None, around=None):
     """What to do with a form. A field's "hint" is its autocomplete attribute. resume is {"name", "type"} of the file to attach, or None.
 
+    around: every field that is on the page now, when fields holds only the new ones. A "format" is how a text box wants a date.
     aliases: labels that the AI recognised, to the profile field they ask for. drafts: question to {"text", "wrong", "send"},
     what the AI wrote. A draft is only filled in when send is true. Otherwise the person gets it with the question.
     Returns {"values", "files", "questions", "stop", "written"}. stop is None or [reason, detail] for needs_you.
@@ -384,6 +446,12 @@ def plan_form(fields, profile, answers, letter, job, resume, aliases=None, draft
     values, files, questions, stops, written, asked = {}, {}, {}, [], {}, {}
     data = dict(profile, letter=letter)
     data["location"] = ", ".join(x for x in (profile.get("city"), profile.get("country")) if x)
+    places = history.places(around or fields)
+    # "Address" with boxes for the rest next to it means the street, and by itself the whole address.
+    apart = any(re.fullmatch(DIRECT_KEYS["postcode"], clean_label(f.get("label")).rstrip(" :?.").lower()) or re.fullmatch(DIRECT_KEYS["city"], clean_label(f.get("label")).rstrip(" :?.").lower())
+                for f in around or fields)
+    whole = [data.get("street"), " ".join(x for x in (data.get("postcode"), data.get("city")) if x), data.get("region"), data.get("country")]
+    data["address"] = data.get("street") if apart or not data.get("street") else ", ".join(x for x in whole if x)
     for f in fields:
         label, kind, required = clean_label(f.get("label")), str(f.get("type") or "text"), bool(f.get("required"))
         fid, multiple = str(f["id"]), bool(f.get("multiple")) or kind == "checkboxes"
@@ -406,10 +474,20 @@ def plan_form(fields, profile, answers, letter, job, resume, aliases=None, draft
             if required:
                 stops.append(["captcha" if "captcha" in label.lower() else "error", f"The form asks for something Dossier never fills: {label[:200]}"])
             continue
-        key, salary = label, bool(SALARY.search(label)) and not CURRENCY.search(label)
-        if JOB_BOUND.search(label) or salary or RIGHT_TO_WORK.search(label) and not PLACE.search(" ".join(_tokens(label))):
-            place = f", {_clean(job.get('location'))[:100]}" if job.get("location") else ""
-            key = f"{label} ({job.get('title') or 'job'} at {job.get('company') or 'this company'}{place})"
+        key, salary, place = label, bool(SALARY.search(label)) and not CURRENCY.search(label), places.get(fid)
+        if place:
+            key, salary = history.named(place, label), False
+            # What the person said about this very box comes first in a list that has to be searched, because their school may not be in it.
+            mine = saved(key, answers, True) if kind == "combobox" and not options else ""
+            value = mine or history.answer(place, f, profile)
+            if value:
+                values[fid] = [value] if multiple else value
+                continue
+            if kind == "checkbox":
+                continue
+        elif JOB_BOUND.search(label) or salary or RIGHT_TO_WORK.search(label) and not PLACE.search(" ".join(_tokens(label))):
+            where = f", {_clean(job.get('location'))[:100]}" if job.get("location") else ""
+            key = f"{label} ({job.get('title') or 'job'} at {job.get('company') or 'this company'}{where})"
         affirm = [o for o in options if AFFIRM.match(_norm(o)) and not NEGATION.search(o)]
         # "Do you have experience with GDPR?" is a question, not a consent
         topic = re.search(r"experience|familiar|knowledge", label, re.I) and not re.search(r"consent|i agree|acknowledge", label, re.I)
@@ -448,7 +526,7 @@ def plan_form(fields, profile, answers, letter, job, resume, aliases=None, draft
                 ask(options if options and kind != "checkbox" and len(affirm) != 1 else ["Yes", "No"], consent)
             continue
         direct = None
-        if not DEMOGRAPHIC.search(label):
+        if not DEMOGRAPHIC.search(label) and not place:
             plain = label.rstrip(" :?.").lower()
             direct = next((k for pattern, k in DIRECT if re.fullmatch(pattern, plain)), None) or hinted(label, str(f.get("hint") or "")) or (aliases or {}).get(label)
             if kind in ("email", "tel") and direct not in (None, {"email": "email", "tel": "phone"}[kind]):
@@ -458,12 +536,16 @@ def plan_form(fields, profile, answers, letter, job, resume, aliases=None, draft
         choice = kind in ("select", "radio", "checkboxes") or (kind == "combobox" and options)
 
         def fit(text, loose):
-            found = choose(text, options, multiple, loose) if choice else typed(text[:20000], kind)
+            found = choose(text, options, multiple, loose) if choice else typed(text[:20000], kind, str(f.get("format") or ""))
             if found and multiple and not choice:
                 found = [x.strip() for x in found.split("\n") if x.strip()]
             return found
         value = str(data.get(direct) or "") if direct else ""
-        value = fit(value, True) if value else None
+        value = (fit(value, False) or (choice and not multiple and other_names(direct, value, profile, options)) or fit(value, True)) if value else None
+        if direct == "country" and "minor outlying" in str(value).lower():
+            value = None
+        if not value and choice and not multiple and not place and DIAL.fullmatch(label):
+            value = dial_code(profile.get("phone"), profile.get("country"), options)
         if not value:  # nothing in the profile, or nothing the form offers
             answer = saved(key, answers)
             if not answer and salary:  # an amount that names its currency means the same for any job

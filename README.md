@@ -138,4 +138,4 @@ Contributions are welcome, and small ones count: a careers page that isn't read,
 
 ## License
 
-[MIT](LICENSE). The extension includes [wllama](https://github.com/ngxson/wllama), also under the MIT license, see `extension/ai/llama/LICENSE`. The full extension also includes [Pyodide](https://github.com/pyodide/pyodide), under the MPL 2.0 license. The model it can download, Qwen3.5 2B, comes from Hugging Face under its own license, Apache 2.0.
+[MIT](LICENSE). Some of the form filling comes from two other open-source projects, see [NOTICES.md](NOTICES.md). The extension includes [wllama](https://github.com/ngxson/wllama), also under the MIT license, see `extension/ai/llama/LICENSE`. The full extension also includes [Pyodide](https://github.com/pyodide/pyodide), under the MPL 2.0 license. The model it can download, Qwen3.5 2B, comes from Hugging Face under its own license, Apache 2.0.

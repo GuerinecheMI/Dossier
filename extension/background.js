@@ -217,6 +217,7 @@ async function load(run) {
 
 function blocked(s) {
   if (s.closed) throw new Stop("closed");
+  if (s.already) throw new Stop("error", "The site says you already applied for this job");
   if (s.login) throw new Stop("login");
   if (s.captcha && !s.submit && !s.next) throw new Stop("captcha"); // with a form around it, everything else is filled in first
 }
@@ -324,7 +325,10 @@ async function chooseInCombo(run, field, value) {
   }
   if (!pick) { // a list that loads while you type, or one too long to show at once
     for (const query of new Set([value, value.split(",")[0].trim()])) {
-      if (!(await page(run, "typeCombo", field.id, query))) break;
+      if (!(await page(run, "typeCombo", field.id, query))) { // a button's search box takes a moment to come up
+        await sleep(400);
+        if (!(await page(run, "typeCombo", field.id, query))) break;
+      }
       pick = choose(await listOptions(run, field.id, LIMITS.options), value, !field.options.length); // from a known list only the very option
       if (pick) break;
     }
@@ -337,6 +341,7 @@ async function chooseInCombo(run, field, value) {
 
 // ---------- filling ----------
 const sign = (f) => JSON.stringify([f.type, f.label]);
+const brief = (fields) => fields.map(({ id, type, label }) => ({ id, type, label })); // shows which school or job a new field belongs to
 
 // `known` holds what each id stood for when Dossier was asked. If one now means another field, a value would land in
 // the wrong place.
@@ -397,19 +402,20 @@ async function fillForm(run) {
       if (++steps > 6 || !(next ? await press(run, "press", next) : await page(run, "next"))) throw new Stop("error", "Couldn't get to the next step of the form");
       await sleep(1500);
       known.clear(); expected.clear();
+      for (const id in attached) delete attached[id]; // checked just now, and the next step may not show it
       continue;
     }
     for (const f of fresh) if (f.type === "combobox") f.options = await readChoices(run, f.id);
     let answer;
     run.touched = true;
     try {
-      answer = await api("match", { ...ids(run), fields: fresh, builtin: run.builtin });
+      answer = await api("match", { ...ids(run), fields: fresh, around: brief(fields), builtin: run.builtin });
       if (answer.tasks?.length) {
         const began = Date.now();
         await setStatus({ text: `Writing answers: ${run.title}${run.company ? `, ${run.company}` : ""}` });
         await work(answer.tasks);
         deadline += Date.now() - began;
-        answer = await api("match", { ...ids(run), fields: fresh, drafted: true });
+        answer = await api("match", { ...ids(run), fields: fresh, around: brief(fields), drafted: true });
       }
     } catch (e) {
       // 409 from match: Dossier stopped the application itself and says why, unless the run is simply old.
@@ -514,7 +520,7 @@ async function checkLeft() {
           done.add(run.run);
         }
       }
-      if (run.check && !run.got && !seen) await arrived(run).catch(() => {});
+      if (run.check && !seen) await (run.got ? further(run) : arrived(run)).catch(() => {});
       if (seen?.result !== "applied") continue;
       try {
         await api("finished", ids(run));
@@ -556,6 +562,22 @@ async function arrived(run) {
     if (s.login || s.closed || !(s.resume || s.contact) || !(await page(run, "about", run.title))) return;
     await assist(run);
     if (run.got) run.before = await page(run, "baseline");
+    await leave(run);
+    await bar(run);
+  } finally { arriving.delete(run.run); }
+}
+
+// The person went on to the next step of the form, and the page drew it without loading anew.
+async function further(run) {
+  if (arriving.has(run.run)) return;
+  arriving.add(run.run);
+  try {
+    const fields = await page(run, "collect");
+    if (!run.seen || !fields.length || fields.some((f) => run.seen.includes(sign(f)))) return;
+    const s = await page(run, "status");
+    if (s.login || s.closed || !(s.submit || s.next)) return;
+    run.again = true; // what is typed there already stays
+    await assist(run);
     await leave(run);
     await bar(run);
   } finally { arriving.delete(run.run); }
@@ -633,12 +655,12 @@ async function assist(run) {
   const known = new Map(), files = {}, deadline = Date.now() + LIMITS.fill;
   run.guess = []; run.open = []; run.note = "";
   for (let round = 0; round < 6 && Date.now() < deadline; round++) {
-    const fresh = (await page(run, "collect")).filter((f) => !known.has(f.id));
+    const fields = await page(run, "collect"), fresh = fields.filter((f) => !known.has(f.id));
     if (!fresh.length) break;
     fresh.forEach((f) => known.set(f.id, f));
     for (const f of fresh) if (f.type === "combobox") f.options = await readChoices(run, f.id).catch(() => []);
-    let answer = await api("assist", { ...ids(run), fields: fresh, builtin: run.builtin });
-    if (answer.tasks) { await work(answer.tasks); answer = await api("assist", { ...ids(run), fields: fresh, drafted: true }); }
+    let answer = await api("assist", { ...ids(run), fields: fresh, around: brief(fields), builtin: run.builtin });
+    if (answer.tasks) { await work(answer.tasks); answer = await api("assist", { ...ids(run), fields: fresh, around: brief(fields), drafted: true }); }
     for (const [id, kind] of Object.entries(answer.files)) {
       try {
         files[kind] ||= await api("file", { ...ids(run), kind });
@@ -661,6 +683,7 @@ async function assist(run) {
     if (f.required && !now[id]?.length && !(f.type === "file" && files.resume)) { run.open.push({ id, label: f.label }); await page(run, "mark", id, "open"); }
   }
   run.got = known.size > 0;
+  run.seen = [...known.values()].map(sign);
   if (!known.size) run.note = "Dossier sees no form here yet. Open it, then press Fill this page.";
   run.guess = run.guess.slice(0, 40); run.open = run.open.slice(0, 40);
 }

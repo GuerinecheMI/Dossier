@@ -16,7 +16,7 @@ from . import ai, apply, companies, core, writer
 from .core import Refused
 from .db import RESUME_FILE, now
 
-DEFAULTS = {"on": False, "pick": False, "others": False, "min_score": 70, "daily": 10, "mode": "check", "browser": "own"}
+DEFAULTS = {"on": False, "pick": False, "others": False, "min_score": 70, "daily": 10, "wait_days": 15, "mode": "check", "browser": "own"}
 BROWSERS = ("own", "mine")  # the app's own browser (browser.py), or the extension in the person's browser
 MODES = ("check", "send")  # the person checks and submits each form in front of them, or Dossier sends in the background
 MOST_DRAFTS, MOST_WAITING, MOST_OPEN = 8, 10, 5
@@ -45,6 +45,7 @@ def _clean_settings(saved):
     return {"on": saved.get("on") is True, "pick": saved.get("pick") is True, "others": saved.get("others") is True,
             "min_score": _number(saved.get("min_score"), 0, 100, DEFAULTS["min_score"]),
             "daily": _number(saved.get("daily"), 1, 50, DEFAULTS["daily"]),
+            "wait_days": _number(saved.get("wait_days"), 0, 90, DEFAULTS["wait_days"]),
             "mode": saved.get("mode") if saved.get("mode") in MODES else DEFAULTS["mode"],
             "browser": saved.get("browser") if saved.get("browser") in BROWSERS else DEFAULTS["browser"]}
 
@@ -243,6 +244,16 @@ def _queue(app, job):
                       (job["id"], url, now(), now()))
 
 
+def recent_companies(store, days):
+    """Companies that got an application, or have one under way, in the last so many days. Dossier doesn't pick another job there by itself."""
+    if not days:
+        return set()
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    found = store.rows("SELECT company FROM jobs WHERE applied_at>=? OR id IN (SELECT job_id FROM applications WHERE COALESCE(submitted_at, updated_at, created_at)>=? "
+                       "AND (submitted_at IS NOT NULL OR state<>'needs_you' OR reason IN ('check','captcha','login','code')))", (since, since))
+    return {apply._plain_name(r["company"]) for r in found} - {""}
+
+
 def _polish(app, job):
     """Tasks for a letter and a resume written for this job, when the person lets their own AI do that unseen. Once per job."""
     who, done = ai.chosen(app), app.ai_prepared
@@ -250,7 +261,8 @@ def _polish(app, job):
         return []
     done.add(job["id"])
     edited = app.store.rows("SELECT 1 FROM resumes WHERE job_id=? AND choices<>'{}'", (job["id"],))
-    kinds = ([] if job["letter"] else ["letter"]) + ([] if edited else ["cv"])  # what the person wrote or chose stays
+    own = writer.own_words(job["description"])  # the employer wants no AI in what the person writes
+    kinds = ([] if job["letter"] or own else ["letter"]) + ([] if edited else ["cv"])  # what the person wrote or chose stays
     return [ai.prepare(app, kind, job, who) for kind in kinds]
 
 
@@ -266,10 +278,11 @@ def _pick(app, config):
     # approved_at: a job the person has since taken back is not approved again.
     jobs = store.rows("SELECT * FROM jobs WHERE status IN ('inbox','shortlist') AND blocked=0 AND score>=? AND approved_at IS NULL "
                       "AND id NOT IN (SELECT job_id FROM applications) ORDER BY score DESC, posted DESC, id DESC", (config["min_score"],))
+    recent = recent_companies(store, config["wait_days"])
     full = sum(i["state"] in WAITING for i in _listed(app)) >= MOST_WAITING
     for job in jobs:
         url = form_url(app, job)
-        if not url or _already_sent(app, url):
+        if not url or apply._plain_name(job["company"]) in recent or _already_sent(app, url):
             continue
         if full and not apply.apply_url(job, _boards(app)):  # unknown sites need the person more often, so they don't pile up
             continue
@@ -378,10 +391,16 @@ def _tasks(app, row, job, fields, questions, builtin, unread=False):
     if by and labels:
         tasks.append(ai.add(app, "fields", by, writer.fields_task(labels), labels=labels, run=run))
     by = ai.engine(app, "answer", builtin)
-    if by:
+    if by and not writer.own_words(job["description"]):
         for q in [q for q in questions.values() if writer.may_draft(q)][:MOST_DRAFTS]:
             tasks.append(ai.add(app, "answer", by, writer.answer_task(q, job, profile, style), job_id=job["id"], q=q, run=run))
     return tasks
+
+
+def _around(body, fields):
+    """Every field on the page, in order. The new ones alone don't show which school or job they belong to."""
+    seen = [f for f in (body.get("around") if isinstance(body.get("around"), list) else [])[:300] if isinstance(f, dict) and "id" in f]
+    return seen if {str(f["id"]) for f in fields} <= {str(f["id"]) for f in seen} else fields
 
 
 def _match(app, body):
@@ -393,7 +412,7 @@ def _match(app, body):
     run = app.ai_runs.get(row["run"]) or {"drafts": {}, "aliases": {}}
     resume = _resume(app, job["id"]) if any(f.get("type") == "file" for f in fields) else None
     plan = apply.plan_form(fields, app.profile, store.rows("SELECT question, answer FROM answers WHERE answer<>''"), job["letter"], job,
-                           {"name": resume[0], "type": resume[1]} if resume else None, run["aliases"], run["drafts"])
+                           {"name": resume[0], "type": resume[1]} if resume else None, run["aliases"], run["drafts"], _around(body, fields))
     if plan["stop"]:
         _stop(store, job["id"], "needs_you", *plan["stop"])
         raise Refused(plan["stop"][1])
@@ -454,7 +473,7 @@ def _assist(app, body):
     run = app.ai_runs[row["run"]]
     resume = _resume(app, job["id"]) if any(f.get("type") == "file" for f in fields) else None
     plan = apply.assist_form(fields, app.profile, store.rows("SELECT question, answer FROM answers WHERE answer<>''"), job["letter"], job,
-                             {"name": resume[0], "type": resume[1]} if resume else None, run["aliases"], run["drafts"])
+                             {"name": resume[0], "type": resume[1]} if resume else None, run["aliases"], run["drafts"], _around(body, fields))
     if plan["questions"] and not body.get("drafted"):
         tasks = _tasks(app, row, job, fields, {q["question"]: q for q in plan["questions"]}, body.get("builtin"))
         if tasks:

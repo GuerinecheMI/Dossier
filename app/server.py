@@ -27,7 +27,7 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
 APP_CSP = CSP.replace("connect-src 'self'", "connect-src 'self' https://api.github.com https://raw.githubusercontent.com")  # the page itself, for the CV maker
 PRINT_CSP = CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'")  # the interface shows these pages in a frame
 
-TEXT_FIELDS = ("first_name", "last_name", "full_name", "email", "phone", "city", "country", "linkedin", "github", "website",
+TEXT_FIELDS = ("first_name", "last_name", "full_name", "email", "phone", "street", "postcode", "city", "region", "country", "linkedin", "github", "website",
                "headline", "intro", "summary", "availability", "years_experience")
 GROUPS = {
     "experience": ("title", "place", "dates", "bullets*", "skills*"),

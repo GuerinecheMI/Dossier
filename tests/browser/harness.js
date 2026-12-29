@@ -75,7 +75,7 @@ async function launch({ port, token, onSubmit, variantFor = () => null, ai = "",
     if (url.hostname === "127.0.0.1" && url.port === String(port)) return route.continue();
     if (url.protocol === "chrome-extension:") return route.continue();
     if (har) return route.fallback(); // the saved copy, or nothing
-    const form = { "job-boards.greenhouse.io": "greenhouse", "jobs.lever.co": "lever", "jobs.ashbyhq.com": "ashby", "careers.sample.test": "careers", "apply.workable.com": "workable" }[url.hostname];
+    const form = { "job-boards.greenhouse.io": "greenhouse", "jobs.lever.co": "lever", "jobs.ashbyhq.com": "ashby", "careers.sample.test": "careers", "apply.workable.com": "workable", "careers.components.test": "components" }[url.hostname];
     if (url.hostname === "example.com") return route.fulfill({ contentType: "text/html", body: "<h1>Somewhere else</h1>" });
     if (!form) return route.abort();
     if (url.pathname === "/submit-log") {
@@ -96,7 +96,7 @@ async function launch({ port, token, onSubmit, variantFor = () => null, ai = "",
   return {
     context, popup, extensionId, worker,
     look: () => popup.evaluate(() => chrome.runtime.sendMessage({ type: "look" })),
-    atsTabs: () => context.pages().filter((p) => /greenhouse|lever\.co|ashbyhq|example\.com|careers\.sample|workable/.test(p.url())),
+    atsTabs: () => context.pages().filter((p) => /greenhouse|lever\.co|ashbyhq|example\.com|careers\.sample|components|workable/.test(p.url())),
     idle: () => popup.evaluate(async () => !(await chrome.storage.session.get("run")).run),
     state: () => popup.evaluate(() => chrome.storage.session.get()),
     notes: () => popup.evaluate(async () => Object.keys(await chrome.notifications.getAll())),
