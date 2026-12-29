@@ -21,7 +21,7 @@ python tests/demo.py
 
 That starts Dossier with an invented person and invented jobs, on a port of its own. `python dossier.py` starts the real one, and keeps its data in `data/`, which git ignores.
 
-There is nothing to build. After changing Python, restart. After changing the interface, reload the page. After changing the extension, reload it at `chrome://extensions`.
+For the program there is nothing to build. The [full extension](docs/full-extension.md) is put together by `python tools/build_extension.py`. After changing Python, restart. After changing the interface, reload the page. After changing the extension, reload it at `chrome://extensions`.
 
 ## Tests
 
@@ -33,6 +33,8 @@ There is nothing to build. After changing Python, restart. After changing the in
 | `node tests/browser/test_extension.js` | The extension on sample forms | 3 to 7 minutes |
 | `node tests/browser/test_real_server.js` | The extension with the real program | 3 to 5 minutes |
 | `node tests/browser/test_ai_settings.js` | The AI choices, with a tiny model | 1 minute |
+| `node tests/browser/test_full_extension.js` | The full extension, after `python tools/build_extension.py` | 1 minute |
+| `FULL=1 node tests/browser/test_real_server.js` | Sample applications with the full extension | 3 minutes |
 
 The first three run on every pull request. The browser tests need [Playwright](https://playwright.dev) with its Chromium:
 

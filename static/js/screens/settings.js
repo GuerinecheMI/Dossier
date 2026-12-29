@@ -49,20 +49,32 @@ export default {
       go("welcome/1");
     });
 
+    const solo = state.solo, sites = h("div", { class: "does" }); // solo: the full extension, with no program beside it
+    if (solo) drawSites(sites);
     root.append(h("div", { class: "page formpage" }, h("header", { class: "pagehead" }, h("h1", {}, "Settings")), h("div", { class: "panel settings" },
       part("Look", "Light, dark, or the same as the rest of your computer.", choice("Look", [{ value: "", label: "Computer", icon: "screen" }, { value: "light", label: "Light", icon: "sun" }, { value: "dark", label: "Dark", icon: "moon" }], memory.get("look", ""), setTheme)),
-      part("Browser extension", "It fills in application forms from your profile, and saves jobs from any site.", seen, h("div", { class: "paircode" }, h("code", { "aria-label": "Pairing code" }, s.token), copyCode),
+      solo ? part("Other sites", "Dossier reads the job sites it knows, and fills in Greenhouse, Lever, Ashby and Workable forms. For careers pages and forms elsewhere it needs your browser's permission.", sites)
+        : part("Browser extension", "It fills in application forms from your profile, and saves jobs from any site.", seen, h("div", { class: "paircode" }, h("code", { "aria-label": "Pairing code" }, s.token), copyCode),
         h("ol", { class: "howto" }, h("li", {}, "In Chrome open ", h("code", {}, "chrome://extensions"), ", in Edge ", h("code", {}, "edge://extensions"), ", and turn on Developer mode."), h("li", {}, "Press Load unpacked and choose the ", h("code", {}, "extension"), " folder inside the Dossier folder."), h("li", {}, "Press the Dossier button in your browser, paste the code and press Pair with Dossier."))),
       part("AI", "Writes answers to open questions, letters and resumes from your profile. What it writes is checked against your profile, and Dossier works without it too.", ai.el),
-      part("Your data", "Your profile, jobs, letters and answers are in one file on this computer.", h("div", { class: "where" }, h("code", {}, s.data_path), h("button", { class: "tool", title: "Copy the path", "aria-label": "Copy the path", onclick: () => copy(s.data_path, "Path copied") }, icon("copy", 18))),
+      part("Your data", solo ? "Your profile, jobs, letters and answers are kept inside this extension, on this computer. Removing the extension deletes them, so save a backup now and then." : "Your profile, jobs, letters and answers are in one file on this computer.",
+        solo ? h("p", { class: "quiet" }, "Coming from the Dossier program? Save a backup there, under Settings, and restore it here.") : h("div", { class: "where" }, h("code", {}, s.data_path), h("button", { class: "tool", title: "Copy the path", "aria-label": "Copy the path", onclick: () => copy(s.data_path, "Path copied") }, icon("copy", 18))),
         h("div", { class: "acts" }, h("button", { class: "btn", onclick: backup }, icon("download", 18), "Save a backup"), h("button", { class: "btn", onclick: () => file.click() }, icon("upload", 18), "Restore a backup"), file)),
       !state.practice && part("See it as a new user", "An empty practice copy, from the very first step.", h("p", { class: "quiet" }, "It can't see your data and never sends anything. It's deleted when you close it."), h("a", { class: "btn", href: "#/practice", target: "_blank" }, "Open a practice copy", icon("out", 17))),
-      part("Stop Dossier", "It keeps running after you close this page, so it can look for jobs. While it's stopped, nothing is searched or sent.", h("div", { class: "acts" }, h("button", { class: "btn", onclick: stop }, icon("power", 18), "Stop Dossier"))),
+      !solo && part("Stop Dossier", "It keeps running after you close this page, so it can look for jobs. While it's stopped, nothing is searched or sent.", h("div", { class: "acts" }, h("button", { class: "btn", onclick: stop }, icon("power", 18), "Stop Dossier"))),
       part("Delete everything", "Removes your profile, answers, jobs and letters from this computer. It can't be undone.", h("div", { class: "acts" }, h("button", { class: "btn bad", onclick: wipe }, icon("bin", 18), "Delete everything"))))));
     const off = subscribe(drawSeen);
     return { close() { ai.close(); off(); return true; } };
   },
 };
+
+/* Asking the browser for every site, or giving that back. Only a click may ask. */
+const EVERYWHERE = { origins: ["https://*/*"] };
+async function drawSites(box) {
+  const has = await chrome.permissions.contains(EVERYWHERE);
+  swap(box, h("p", { class: "seen " + (has ? "good" : "quiet") }, icon(has ? "check" : "globe", 18), has ? "Allowed on every site" : "Only on the sites it knows"),
+    h("div", { class: "acts" }, h("button", { class: "btn", onclick: guard(async () => { await chrome.permissions[has ? "remove" : "request"](EVERYWHERE); await drawSites(box); }) }, has ? "Stop working on other sites" : "Allow other sites")));
+}
 
 /* The last page. The server is gone, so nothing else on the screen would work. */
 function goodbye() {

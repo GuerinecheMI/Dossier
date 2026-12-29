@@ -1,6 +1,7 @@
 // The optional AIs in Settings, with the real server and the real extension: choosing one, downloading a model (a tiny one with random
 // weights, tests/models/tiny.gguf), pausing, asking it, and removing it. And the relay (relay/worker.js) with a stand-in for Cloudflare's AI.
 //   PLAYWRIGHT=/path/to/node_modules/playwright node tests/browser/test_ai_settings.js
+// FULL=1 tries the full extension, after python tools/build_extension.py.
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path"), http = require("http"), net = require("net"), assert = require("assert");
 const { spawn } = require("child_process");
@@ -33,18 +34,25 @@ const CODE = "a-long-made-up-code-123";
     res.end(await out.text());
   });
   const port = await freePort(), data = fs.mkdtempSync(path.join(os.tmpdir(), "dossier-data-"));
-  const python = spawn(process.env.PYTHON || "python", [path.join(ROOT, "dossier.py"), "--port", String(port), "--data", data, "--no-browser"], { cwd: ROOT, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
-  const base = `http://127.0.0.1:${port}`;
-  const api = async (method, url, body) => (await fetch(base + url, { method, headers: { "X-Dossier": "1", "Content-Type": "application/json" }, body: body && JSON.stringify(body) })).json();
-  const gone = new Promise((done) => python.once("exit", done));
-  const slowest = setTimeout(() => { console.error("FAIL took over 90 seconds"); python.kill(); process.exit(1); }, 90000);
+  const full = !!process.env.FULL, python = full ? null : spawn(process.env.PYTHON || "python", [path.join(ROOT, "dossier.py"), "--port", String(port), "--data", data, "--no-browser"], { cwd: ROOT, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+  let base = `http://127.0.0.1:${port}`;
+  let api = async (method, url, body) => (await fetch(base + url, { method, headers: { "X-Dossier": "1", "Content-Type": "application/json" }, body: body && JSON.stringify(body) })).json();
+  const gone = new Promise((done) => (python ? python.once("exit", done) : done()));
+  const slowest = setTimeout(() => { console.error("FAIL took over 90 seconds"); python?.kill(); process.exit(1); }, 90000);
   let browser;
+  const models = { url: `http://127.0.0.1:${files.address().port}/tiny.gguf`, size: TINY.length };
   try {
+    if (full) {
+      browser = await launch({ port: 0, token: "", full, models });
+      await browser.popup.reload();
+      base = `chrome-extension://${browser.extensionId}/index.html?`;
+      api = (method, url, body) => browser.popup.evaluate(async ([m, u, b]) => (await fetch(u, { method: m, headers: { "X-Dossier": "1" }, body: b && JSON.stringify(b) })).json(), [method, url, body]);
+    }
     for (let i = 0; i < 80; i++) { try { await api("GET", "/api/state"); break; } catch { await sleep(250); } }
     await api("PUT", "/api/settings", { ...(await api("GET", "/api/settings")), auto: false }); // before the profile, so no job site is searched
     await api("PUT", "/api/profile", { full_name: "Lina Benali", first_name: "Lina", last_name: "Benali", email: "lina@example.com" });
     const { token } = await api("GET", "/api/settings");
-    browser = await launch({ port, token, models: { url: `http://127.0.0.1:${files.address().port}/tiny.gguf`, size: TINY.length } });
+    browser ||= await launch({ port, token, models });
     const page = await browser.context.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -103,7 +111,7 @@ const CODE = "a-long-made-up-code-123";
   } finally {
     await browser?.close().catch(() => {});
     clearTimeout(slowest);
-    python.kill();
+    python?.kill();
     await gone;
     files.close(); relay.close();
     fs.rmSync(data, { recursive: true, force: true });

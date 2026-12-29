@@ -12,16 +12,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ai: the source of a function (system, prompt) => reply, which stands in for the browser's built-in AI.
 // har: a saved copy of a real form (measure_forms.js), served instead of the samples. Nothing else is reachable.
 // models: { url, size } of a small file to download instead of the real models.
+// silent: Chrome's built-in AI is there but never answers, as when Chrome can't reach its servers.
 // others: the person allowed the extension to work on every site.
-async function launch({ port, token, onSubmit, variantFor = () => null, ai = "", others = false, har = "", models = null }) {
+// full: the full extension from tools/build_extension.py, which has the program inside, in place of one that talks to a port.
+async function launch({ port, token, onSubmit, variantFor = () => null, ai = "", others = false, har = "", models = null, full = false, profile = "", silent = false }) {
   assert(port !== 8765, "8765 is the live app");
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "dossier-ext-"));
   const extension = path.join(temp, "extension");
-  fs.cpSync(path.join(ROOT, "extension"), extension, { recursive: true });
+  fs.cpSync(full ? path.join(ROOT, "dist", "dossier-extension") : path.join(ROOT, "extension"), extension, { recursive: true });
   for (const name of fs.readdirSync(extension)) {
     if (!/\.(js|json)$/.test(name)) continue;
     const file = path.join(extension, name);
-    let text = fs.readFileSync(file, "utf8").replaceAll("127.0.0.1:8765", `127.0.0.1:${port}`);
+    let text = fs.readFileSync(file, "utf8").replaceAll("127.0.0.1:8765", `127.0.0.1:${port || 1}`);
     if (name === "background.js") {
       text = text.replace("outcome: 45000", "outcome: 15000"); // so the silent case is quicker
       if (har) text = text.replace("upload: 45000", "upload: 4000").replace("options: 8000", "options: 2500"); // a saved copy can't answer, so don't wait for it
@@ -40,16 +42,25 @@ async function launch({ port, token, onSubmit, variantFor = () => null, ai = "",
     delete manifest.optional_host_permissions;
     fs.writeFileSync(file, JSON.stringify(manifest));
   }
+  if (full && models) { // the tests' relay is on this computer, in place of *.workers.dev
+    const file = path.join(extension, "manifest.json"), manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+    manifest.host_permissions.push("http://127.0.0.1/*");
+    fs.writeFileSync(file, JSON.stringify(manifest));
+  }
   if (models) {
     const file = path.join(extension, "ai", "models.js"), text = fs.readFileSync(file, "utf8");
     fs.writeFileSync(file, text.replace(/size: \d+/g, "size: " + models.size).replace(/url: at\([^)]*\)/g, "url: " + JSON.stringify(models.url)));
+  }
+  if (silent) {
+    const file = path.join(extension, "ai", "engine.js");
+    fs.writeFileSync(file, `Object.defineProperty(globalThis, "LanguageModel", { value: { availability: () => new Promise(() => {}) } });\n${fs.readFileSync(file, "utf8")}`);
   }
   if (ai) {
     const file = path.join(extension, "ai", "engine.js");
     fs.writeFileSync(file, `Object.defineProperty(globalThis, "LanguageModel", { value: { availability: async () => "available",
       create: async (o) => ({ prompt: async (text) => { await new Promise((r) => setTimeout(r, 300)); return JSON.stringify((${ai})(o.initialPrompts[0].content, text)); }, destroy() {} }) } });\n${fs.readFileSync(file, "utf8")}`);
   }
-  const context = await chromium.launchPersistentContext(path.join(temp, "profile"), {
+  const context = await chromium.launchPersistentContext(profile || path.join(temp, "profile"), {
     channel: "chromium",
     headless: !process.env.HEADED,
     // Playwright switches background throttling off by default. Leave it on, as in a real browser.

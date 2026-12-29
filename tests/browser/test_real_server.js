@@ -4,6 +4,7 @@
 // side by side.
 //   set PLAYWRIGHT=C:\path\to\node_modules\playwright    (then)    node tests\browser\test_real_server.js [name filter]
 // PYTHON names the Python to use (default "python"), JOBS how many cases run at once (default 6).
+// FULL=1 tries the full extension instead, which has the program inside: python tools/build_extension.py first.
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), assert = require("assert");
 const { spawn } = require("child_process");
@@ -48,7 +49,23 @@ const AI = String((system, prompt) => {
   return { known: true, answer: "GOOD" };
 }).replace('"GOOD"', JSON.stringify(GOOD));
 
-async function world({ resume = true, ai = false, others = false } = {}) {
+// The full extension: no Python, no port. Dossier is asked from the extension's own page.
+async function inside(options) {
+  const w = { sent: [], variants: {}, jobs: 0 };
+  w.browser = await launch({ port: 0, token: "", full: true, others: options.others, silent: options.silent, ai: options.ai ? AI : "", onSubmit: (d) => w.sent.push(d),
+    variantFor: (url) => Object.entries(w.variants).find(([address]) => url.pathname.startsWith(address))?.[1] });
+  w.base = `chrome-extension://${w.browser.extensionId}/index.html?`;
+  await w.browser.popup.reload(); // so that the worker looks after it
+  w.api = async (method, url, body) => {
+    const got = await w.browser.popup.evaluate(async ([m, u, b]) => { const r = await fetch(u, { method: m, headers: { "X-Dossier": "1", "Content-Type": "application/json" }, body: b && JSON.stringify(b) }); return { ok: r.ok, status: r.status, out: await r.json() }; }, [method, url, body]);
+    assert(got.ok, `${method} ${url}: ${got.status} ${got.out.error}`);
+    return got.out;
+  };
+  w.close = () => w.browser.close();
+  return w;
+}
+
+async function outside(options) {
   const port = await freePort();
   const data = fs.mkdtempSync(path.join(os.tmpdir(), "dossier-data-"));
   const python = spawn(process.env.PYTHON || "python", [path.join(ROOT, "dossier.py"), "--port", String(port), "--data", data, "--no-browser"],
@@ -72,13 +89,24 @@ async function world({ resume = true, ai = false, others = false } = {}) {
   };
   try {
     await until(() => api("GET", "/api/state").catch(() => false), 20000, `for Dossier to start: ${log}`);
+    const { token } = await api("GET", "/api/settings");
+    w.browser = await launch({ port, token, others: options.others, silent: options.silent, ai: options.ai ? AI : "", onSubmit: (d) => w.sent.push(d),
+      variantFor: (url) => Object.entries(w.variants).find(([address]) => url.pathname.startsWith(address))?.[1] });
+  } catch (e) {
+    await w.close();
+    throw e;
+  }
+  return w;
+}
+
+async function world({ resume = true, ai = false, others = false, silent = false } = {}) {
+  const w = await (process.env.FULL ? inside : outside)({ ai, others, silent }), { api } = w;
+  try {
     const { token, ...settings } = await api("GET", "/api/settings");
     await api("PUT", "/api/settings", { ...settings, auto: false, ai: { ...settings.ai, builtin: ai ? "chrome" : "" } }); // before the profile, so no job site is searched
     await api("PUT", "/api/profile", { first_name: "Amina", last_name: "Test", full_name: "Amina Test", email: "amina@example.test",
       phone: "+213 555 00 00 00", city: "Algiers", country: "Algeria", linkedin: "https://www.linkedin.com/in/example", skills: ["networking"] });
     if (resume) await api("PUT", "/api/apply/resume", { name: "Amina-Test.pdf", data: PDF });
-    w.browser = await launch({ port, token, others, ai: ai ? AI : "", onSubmit: (d) => w.sent.push(d),
-      variantFor: (url) => Object.entries(w.variants).find(([address]) => url.pathname.startsWith(address))?.[1] });
   } catch (e) {
     await w.close();
     throw e;
@@ -189,6 +217,12 @@ test("in the interface: switch on, the pop-up asks, the answers go out", async (
   await page.waitForFunction(() => !document.querySelector("#dock .panelbox"), null, { timeout: 70000 });
   assert.deepStrictEqual(errors, []);
 });
+
+test("a form doesn't wait for a built-in AI that never answers", async (w) => {
+  await w.on();
+  const { item } = await w.through(await w.add("greenhouse"));
+  assert.strictEqual(item.state, "applied", JSON.stringify(item));
+}, { silent: true });
 
 // match answers 409 when it ends the application itself: the person has to hear about it.
 async function refused(w, id, reason, words) {
@@ -395,7 +429,7 @@ test("own site: a listing that repeats its Apply link next to other jobs", async
   assert.strictEqual(item.reason, "check");
   assert.match(w.browser.atsTabs()[0].url(), /\/twice\/\d+\/apply$/);
 }, { others: true });
-test("one-click pairing", async (w) => {
+if (!process.env.FULL) test("one-click pairing", async (w) => {
   const page = await w.browser.context.newPage();
   await w.browser.popup.evaluate(() => chrome.storage.local.remove("token"));
   const { token } = await w.api("GET", "/api/settings");
