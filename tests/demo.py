@@ -654,7 +654,7 @@ def fill(store):
         days = max(j["days"], age + 3) if sent else j["days"]
         found = max(0.12 + n / 500, days - 0.3 - n / 200)
         url = FORMS.get(j["auto"]) or f"{SITE}{(j['company'] or 'workshop').split()[0].lower()}/jobs/{1000 + n * 7}"
-        job = reader.job(j["source"], html.escape(j["title"]), j["company"], url, j["place"], j["kind"], ago(days), describe(j))
+        job = reader.job(j["source"], html.escape(j["title"]), j["company"], url, j["place"], j["kind"], ago(max(days, found)), describe(j))  # never posted on a later day than it was found
         added = []
         step(found, lambda: added.extend(store.add_jobs([job], app.profile)))
         job_id = added[0]

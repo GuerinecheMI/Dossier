@@ -22,7 +22,8 @@ SILENT = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
 
 
 def powershell(command):
-    return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", command], check=True, capture_output=True, text=True).stdout.strip()
+    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}  # a newer PowerShell above this one sets it to modules this one can't load
+    return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", command], check=True, capture_output=True, text=True, env=env).stdout.strip()
 
 
 def ask(method, path, body=None):
