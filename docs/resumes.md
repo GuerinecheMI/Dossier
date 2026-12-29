@@ -4,6 +4,17 @@ Everything is made from the profile, without a network. Nothing is added. Lines 
 (`rewrite` in the choices: from the person's own line to the new one, see `docs/ai.md`), and `resume.check_facts`
 lists anything in a resume that can't be traced back to the profile.
 
+## How it's tailored
+
+- **Skills in the post's words.** "k8s" in the profile reads "Kubernetes" when the post says that, because a filter looks for the exact word.
+  Only names for the same thing are swapped, and `SAME` in `app/skills.py` lists them all. EKS never becomes Kubernetes. When the post has
+  the person's own spelling too, it stays. Job titles, summaries and lines are never changed, and a skill's id in `hide` and `show` is the person's own name.
+- **What fits comes first**: skills, groups of skills, projects, and lines within a job. Skills from the post count most, then the other words
+  a line shares with it, so jobs outside IT are ordered too. Dated jobs keep their order.
+- **Nothing that fits is dropped lightly.** No line of a job is left out. Four projects are shown, and up to two more when each adds a skill
+  from the post and the PDF doesn't get another page.
+- **Tips** name a skill from the post that is only a tag on a project or job. It isn't claimed until the person adds it to their skills.
+
 ## From Python
 
 - `app.resume_file(job_id, "pdf" | "docx") -> (name, mime, bytes)`. Job 0 is the general resume. A PDF request returns a Word file

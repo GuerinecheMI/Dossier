@@ -37,7 +37,7 @@ logic analyzer;Robotics;?ROS|ros2|robot operating system;Sensors|sensor integrat
 linux device drivers|driver development;BSP|board support package;JTAG;3D printing;Mechatronics
 """,
 "Programming": """
-Python|python3;Java;JavaScript|js|ecmascript|es6|=java script;TypeScript|=ts;?C|c programming|c language;C++|cpp;C#|csharp|c sharp;
+Python|python3|=py;Java;JavaScript|js|ecmascript|es6|=java script;TypeScript|=ts;?C|c programming|c language;C++|cpp;C#|csharp|c sharp;
 ?Go|golang|go language|go programming;?Rust|rust programming;Ruby;PHP;?Swift|swiftui;Kotlin;Scala;?R|r programming|rstudio|r language;
 ?Julia;MATLAB;Simulink;Perl;Lua;?Dart;Haskell;Elixir;Erlang;Clojure;F#;Objective-C;?Assembly|assembly language|assembler;
 Bash|shell scripting|bash scripting|shell scripts;PowerShell;VBA;Groovy;Solidity;COBOL;Fortran;SQL;Object-oriented programming|oop|
@@ -50,11 +50,11 @@ Flutter;React Native;Mobile development|mobile app development|mobile apps;?Unit
 """,
 "Web": """
 HTML|html5;CSS|css3;Sass|scss;Tailwind CSS|tailwind|tailwindcss;Bootstrap;React|react.js|reactjs;Angular|angularjs;Vue.js|vue|vuejs;
-Svelte|sveltekit;Next.js|nextjs;Nuxt|nuxt.js;Node.js|nodejs|node js;?Express|express.js|expressjs;NestJS|nest.js;Django;Flask;FastAPI;
+Svelte|sveltekit;Next.js|nextjs;Nuxt|nuxt.js;Node.js|nodejs|node js|=node;?Express|express.js|expressjs;NestJS|nest.js;Django;Flask;FastAPI;
 Ruby on Rails|?Rails|ror;Laravel;Symfony;ASP.NET|asp.net core;jQuery;Redux;GraphQL;REST APIs|rest api|restful|restful apis|restful api|
 =rest;API design|api development|api integration|api integrations;gRPC;WebSockets|websocket;OAuth|oauth2;Web development|web developer|
-web applications development;Front-end development|front-end|frontend|front end development|front end developer;Back-end development|
-back-end|backend;Full-stack development|full-stack|full stack;Webpack;Vite;WordPress;Shopify;Drupal;Webflow;Wix;Magento;Nginx;
+web applications development;Front-end development|front-end|frontend|=front end|front end development|front end developer;Back-end development|
+back-end|backend|=back end|back end development;Full-stack development|full-stack|full stack;Webpack;Vite;WordPress;Shopify;Drupal;Webflow;Wix;Magento;Nginx;
 Apache HTTP Server|apache web server|apache httpd;Web accessibility|wcag;Responsive design;WebRTC;Three.js;Web scraping|scrapy|beautifulsoup
 """,
 "Data & AI": """
@@ -71,7 +71,7 @@ Data modeling|data modelling;A/B testing|ab testing;Data annotation|data labelin
 "Cloud & DevOps": """
 AWS|amazon web services;Azure|microsoft azure;Google Cloud|gcp|google cloud platform;Cloud computing|cloud infrastructure|cloud platforms|
 cloud technologies;Docker|dockerfile|containerization;Kubernetes|k8s|eks|gke|aks;?Helm|helm charts;OpenShift;Terraform;Ansible;?Puppet;
-?Chef;Infrastructure as code|iac;CI/CD|cicd|ci cd|continuous integration|continuous delivery|continuous deployment;Jenkins;
+?Chef;Infrastructure as code|iac;CI/CD|cicd|ci cd|=ci|continuous integration|continuous delivery|continuous deployment;Jenkins;
 GitHub Actions;GitLab CI|gitlab ci/cd;CircleCI;Argo CD|argocd;DevOps;Site reliability engineering|sre|site reliability;Linux|ubuntu|debian|
 red hat enterprise linux|rhel|centos;Unix;Windows Server;Virtualization|virtualisation|hypervisors;VMware|vsphere|esxi;Proxmox;Hyper-V;
 KVM;OpenStack;Serverless|aws lambda;CloudFormation;Prometheus;Grafana;Datadog;Splunk;ELK|elasticsearch|elastic stack|kibana|logstash;
@@ -144,6 +144,43 @@ product roadmaps;Requirements gathering|requirements analysis|business analysis|
 Team leadership|people management|team management;Operations management;Vendor management;MS Project|microsoft project
 """,
 }
+# Names for one and the same thing, as they should look on a page. Only these may stand in for each other on a resume. The aliases
+# above are wider: they also hold products, versions and parts (EKS, Angular and AngularJS, Ubuntu), which are never swapped.
+# Left out on purpose: SEM and TDD, which mean something else in microscopy and in radio.
+SAME = """
+Networking|Computer networking;TCP/IP|TCP IP;VLAN|VLANs;VPN|VPNs;Firewalls|Firewall;SD-WAN|SDWAN;VoIP|Voice over IP;Wi-Fi|WiFi;
+Bluetooth Low Energy|BLE;DSP|Digital signal processing;SDN|Software defined networking;Fiber optics|Fibre optics|Fiber optic|Fibre optic;
+CompTIA Network+|Network+;CompTIA Security+|Security+;Embedded systems|Embedded system;Microcontrollers|Microcontroller;
+RTOS|Real-time operating systems|Real-time operating system;IoT|Internet of Things;CAN bus|CANbus;FPGA|FPGAs;PLC|PLCs;ROS|Robot Operating System;
+Python|Py;JavaScript|JS|Java Script;TypeScript|TS;C|C language|C programming;C++|CPP;C#|CSharp|C Sharp;Go|Golang;R|R programming|R language;
+Bash|Bash scripting;Object-oriented programming|Object oriented programming|OOP;Microservices|Microservice;Unit testing|Unit tests;
+Test automation|Automated testing;Code review|Code reviews;.NET|dotnet;Spring Boot|SpringBoot;Tailwind CSS|Tailwind|TailwindCSS;
+React|React.js|ReactJS;Vue.js|Vue|VueJS;Next.js|NextJS;Nuxt|Nuxt.js;Node.js|NodeJS|Node JS|Node;Express|Express.js|ExpressJS;NestJS|Nest.js;
+Ruby on Rails|Rails|RoR;REST APIs|REST API|RESTful APIs|RESTful API|REST;WebSockets|WebSocket;
+Front-end development|Front end development|Front-end|Front end|Frontend;Back-end development|Back-end|Back end|Backend;
+Full-stack development|Full-stack|Full stack;Machine learning|Machine-learning|ML;Artificial intelligence|AI;scikit-learn|scikit learn|sklearn;
+NLP|Natural language processing;LLMs|LLM|Large language models|Large language model;Generative AI|GenAI|Gen AI;
+RAG|Retrieval-augmented generation|Retrieval augmented generation;Hugging Face|HuggingFace;Data analysis|Data analytics;
+Data visualization|Data visualisation;Power BI|PowerBI;Apache Spark|Spark;Kafka|Apache Kafka;Airflow|Apache Airflow;BigQuery|Big Query;
+Data modeling|Data modelling;A/B testing|AB testing;Data annotation|Data labeling|Data labelling;AWS|Amazon Web Services;Azure|Microsoft Azure;
+Google Cloud|GCP|Google Cloud Platform;Kubernetes|k8s;Infrastructure as code|IaC;CI/CD|CICD;Continuous integration|CI;GitLab CI|GitLab CI/CD;
+Argo CD|ArgoCD;Site reliability engineering|SRE;Red Hat Enterprise Linux|RHEL;Virtualization|Virtualisation;ELK|Elastic Stack;
+Systems administration|System administration|Sysadmin;Cybersecurity|Cyber security;Information security|InfoSec;
+Penetration testing|Pentesting|Pentest;Identity and access management|IAM;ISO 27001|ISO27001;PCI DSS|PCI-DSS;PostgreSQL|Postgres;
+SQL Server|MSSQL|MS SQL|Microsoft SQL Server;Oracle Database|Oracle DB;MongoDB|Mongo;Vector databases|Vector database;
+Microsoft Access|MS Access|Access;Technical support|Tech support;Help desk|Helpdesk;Ticketing systems|Ticketing system;
+Customer support|Customer service|Customer care;Entra ID|Azure AD|Azure Active Directory;Microsoft 365|Office 365|O365|M365;
+Google Workspace|G Suite|GSuite;Intune|Microsoft Intune;MDM|Mobile device management;macOS|Mac OS;Microsoft Teams|MS Teams;
+Microsoft Office|MS Office;Excel|Microsoft Excel|MS Excel;Word|Microsoft Word|MS Word;PowerPoint|Microsoft PowerPoint;Outlook|Microsoft Outlook;
+Premiere Pro|Adobe Premiere Pro|Adobe Premiere|Premiere;After Effects|Adobe After Effects;DaVinci Resolve|DaVinci;Final Cut Pro|Final Cut;
+Color grading|Colour grading;Photoshop|Adobe Photoshop;Illustrator|Adobe Illustrator;InDesign|Adobe InDesign;
+UI design|User interface design;UX design|User experience design;Design systems|Design system;3D modeling|3D modelling;
+Localization|Localisation|L10n;Internationalization|i18n;Copy editing|Copyediting;Voice over|Voice-over|Voiceover;
+SEO|Search engine optimization|Search engine optimisation;Google Ads|AdWords;Meta Ads|Facebook Ads;CRM|Customer relationship management;
+Salesforce|SFDC;Lead generation|Lead gen;Presales|Pre-sales;E-commerce|Ecommerce;Financial modeling|Financial modelling;
+Reconciliation|Reconciliations;Program management|Programme management;
+Agile|Agile methodologies|Agile methodology;MS Project|Microsoft Project
+"""
 CATEGORIES = tuple(TAXONOMY) + ("Languages", "Other")
 
 # What knowing the left side honestly demonstrates. Followed transitively, never backwards.
@@ -279,6 +316,12 @@ _direct = {}
 for _pair in DEMONSTRATES.replace("\n", "").split(";"):
     _left, _right = _pair.split(">")
     _direct[_left.strip()] = [r.strip() for r in _right.split(",")]
+_same = {}   # a spelling in lower case, and its bare words -> (this spelling, all spellings of the same thing)
+_groups = [tuple(x.strip() for x in _g.split("|")) for _g in SAME.replace("\n", "").split(";")]
+for _form in (str.lower, lambda x: " ".join(TOKEN.findall(x.lower()))):
+    for _group in _groups:
+        for _one in _group:
+            _same.setdefault(_form(_one), (_one, _group))
 
 # ---------- lookups ----------
 
@@ -304,6 +347,25 @@ def _closure(name):
 
 def related(name):
     return set(_closure(canonical(name)))
+
+
+def _bare(name):
+    return " ".join(TOKEN.findall(_key(name))) or _key(name)
+
+
+def same(name):
+    """Every spelling of exactly this skill, its own included. Empty when the list has no other name for it."""
+    return (_same.get(_key(name)) or _same.get(_bare(name)) or ("", ()))[1]
+
+
+def meaning(name):
+    """One key for all spellings of a skill. EKS and Kubernetes have different ones."""
+    return (same(name) or (_bare(name),))[0].lower()
+
+
+def spelled(name):
+    """The name as SAME writes it, or as it is."""
+    return (_same.get(_key(name)) or _same.get(_bare(name)) or (_key(name), ()))[0]
 
 
 # ---------- finding ----------
@@ -418,13 +480,13 @@ def _proven(scan, i, n, name, alias, ends, starts):
 
 
 def _scan_skills(text):
-    """[(name, position)] in text order."""
+    """[(name, position, the words as written)] in text order."""
     scan = _Scan(text)
     low, total = scan.low, len(scan.raw)
     hits, doubtful, ends, starts = [], [], {}, {}
 
     def take(i, n, name):
-        hits.append((name, scan.start[i]))
+        hits.append((name, scan.start[i], text[scan.start[i]:scan.end[i + n - 1]]))
         starts[i] = ends[i + n - 1] = name
 
     i = 0
@@ -459,7 +521,7 @@ def _scan_skills(text):
 
 def find_skills(text):
     counts = {}
-    for name, _ in _scan_skills(str(text or "")):
+    for name, *_ in _scan_skills(str(text or "")):
         counts[name] = counts.get(name, 0) + 1
     return counts
 
@@ -564,7 +626,7 @@ def _read_post(job):
         if RANK[level] > RANK[entry[0]]:
             entry[0] = level
 
-    for name, _ in _scan_skills(title):
+    for name, *_ in _scan_skills(title):
         note(name, "required", True)
     for kind, body in sections(job.get("description")):
         if kind in ("about", "benefits"):
@@ -592,6 +654,16 @@ def _read_post(job):
             continue   # the employer's own product name
         out[level].append(name)
     return out
+
+
+def spellings(job):
+    """{meaning: [how the post itself writes that skill, the most used first]}, without what it says about the company and the pay."""
+    counts = {}
+    for body in [str(job.get("title") or "")] + [b for kind, b in sections(job.get("description")) if kind not in ("about", "benefits")]:
+        for *_, words in _scan_skills(body):
+            found = counts.setdefault(meaning(words), {})
+            found[spelled(words)] = found.get(spelled(words), 0) + 1
+    return {k: sorted(v, key=lambda x: -v[x]) for k, v in counts.items()}   # sorted() keeps the first seen first in a tie
 
 
 # ---------- comparing ----------

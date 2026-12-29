@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app import core, sources  # noqa: E402
+from app import companies, core, finder, sources, trail  # noqa: E402
 from app.db import Store, url_key  # noqa: E402
 from app.server import Problem, clean_profile, clean_settings, make_server  # noqa: E402
 
@@ -214,6 +214,33 @@ class Drafts(unittest.TestCase):
     def test_flags_invented_claims(self):
         self.assertEqual(core.unsupported_claims("I used Docker for 5 years and Python", PROFILE, make()), ["Docker", "5 years"])
         self.assertEqual(core.unsupported_claims("The Docker Engineer role", PROFILE, make(title="Docker Engineer")), [])
+
+    def test_other_names_for_the_same_thing_are_no_claims(self):
+        me = clean_profile({**PROFILE, "skills": ["JS", "k8s"], "experience": [{"title": "Web developer", "place": "Bluefin", "dates": "2022 to 2025", "bullets": ["Built shops in JS"]},
+                                                                                {"title": "Waiter", "place": "Cafe", "dates": "Jan 2020 - Dec 2021", "bullets": ["Served guests"]}]})
+        check = lambda text: core.unsupported_claims(text, me, make(description="We use Zuora"))
+        for text in ("I write JavaScript and run it on Kubernetes.", "I have 3 years of experience as a web developer.", "I have three years of JavaScript.", "I haven't used Docker yet."):
+            self.assertEqual(check(text), [], text)
+        for text, what in (("I use Angular.", ["Angular"]), ("I know Docker.", ["Docker"]), ("I have 5 years of JavaScript.", ["5 years"]), ("I have five years of JavaScript.", ["five years"]),
+                           ("I have over 3 years of JavaScript.", ["3 years"]), ("I have 3 years as a Network Engineer.", ["3 years"]), ("I know Golang.", ["Golang"]), ("I use Rust daily.", ["Rust"]),
+                           ("I worked at Vodafone.", ["Vodafone"]), ("I use Zuora.", ["Zuora"]), ("I haven't used Docker, but I know Ansible.", ["Ansible"])):
+            self.assertEqual(check(text), what, text)
+
+    def test_dates(self):
+        for dates, months in (("March 2021 - April 2024", 38), ("Jan 2022 to Dec 2024", 36), ("2022 to 2025", 36), ("03/2021 – 04/2024", 38), ("2021-03 to 2024-04", 38), ("2023", 0), ("", 0),
+                              ("2019 to 2020, 2022 to 2023", 0), ("2025 to 2022", 0)):
+            self.assertEqual(len(core._months(dates)), months, dates)
+        self.assertGreater(len(core._months("2022 to present")), 40)
+
+    def test_the_plain_letter_uses_the_posts_words_and_passes_its_own_check(self):
+        me = clean_profile({**PROFILE, "intro": "I have 4 years of radio work behind me, and I go to university", "skills": ["JS", "k8s", "Customer service", "Go"],
+                            "projects": [{"name": "Shopfront", "summary": "Worked at Bluefin for 2 years on a shop", "skills": ["JS"]}]})
+        job = make(title="Frontend Developer", description="JavaScript, Kubernetes and Customer Support. Angular is a plus.")
+        letter = core.write_letter(job, me)
+        self.assertIn("I've already worked with JavaScript, Kubernetes and customer support.", letter)
+        self.assertIn("The closest thing I've done to this: Shopfront", letter)
+        self.assertNotIn("Angular", letter)
+        self.assertEqual(core.unsupported_claims(letter, me, job), [])
 
 
 class Forms(unittest.TestCase):
@@ -470,6 +497,32 @@ class Server(unittest.TestCase):
         self.assertFalse(state["fetching"]["running"])
         self.assertEqual([bool(r["error"]) for r in state["fetching"]["results"]], [True, False])
         self.assertEqual(state["counts"]["inbox"], 1)
+
+    def test_a_search_learns_companies_and_never_fails_over_it(self):
+        app, asked = self.server.app, []
+        app.logos = None  # it would look for one on the page of this job
+        old = make(url="https://jobs.lever.co/acme/1")
+
+        def feed(want):
+            asked.append(want)
+            return [old]
+        with mock.patch.dict(sources.FEEDS, {"b": ("B", feed)}, clear=True):
+            self.store.put("settings", {"feeds": {"b": True}, "boards": [], "ai": {}})
+            self.store.add_jobs([old], PROFILE)
+            self.store.run("UPDATE jobs SET created_at='2020-01-01T00:00:00Z'")
+            app._fetch()
+            self.assertEqual(self.ok("GET", "/api/state")["counts"]["inbox"], 0)
+            self.assertEqual([p["url"] for p in companies.known(self.store)], ["https://jobs.lever.co/acme"])
+            self.assertEqual((asked[0]["store"], asked[0]["practice"]), (self.store, False))
+            with mock.patch.object(companies, "learn", side_effect=OSError("full")), mock.patch("builtins.print"):
+                app._fetch()
+        self.assertEqual((app.fetching["running"], app.fetching["results"][0]["error"]), (False, ""))
+
+    def test_companies_are_learned_when_forms_are_found(self):
+        app, left = self.server.app, [2, 1, 0]
+        with mock.patch.object(finder, "look", lambda a: left.pop(0)), mock.patch.object(trail, "look", lambda a: 0), mock.patch.object(companies, "learn") as learned:
+            app.look_for_forms()
+        self.assertEqual((left, learned.call_count), ([], 1))
 
     def test_automatic_search_timing(self):
         app = self.server.app

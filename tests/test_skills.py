@@ -20,6 +20,26 @@ class Names(unittest.TestCase):
         for name in skills._category:
             self.assertIn(skills.category(name), skills.CATEGORIES)
 
+    def test_same_names_are_one_skill_and_belong_to_one_group(self):
+        seen = set()
+        for group in skills._groups:
+            self.assertGreater(len(group), 1, group)
+            self.assertEqual(len({skills.canonical(x) for x in group}), 1, group)
+            self.assertFalse(seen & {x.lower() for x in group}, group)
+            seen |= {x.lower() for x in group}
+            for name in group:
+                self.assertEqual((skills.same(name), skills.spelled(name.upper())), (group, name))
+
+    def test_different_things_have_different_meanings(self):
+        self.assertEqual(skills.meaning(" JS "), skills.meaning("JavaScript"))
+        for a, b in (("Kubernetes", "EKS"), ("Angular", "AngularJS"), ("Java", "JavaScript"), ("C", "C++"), ("C#", "C"), ("CI", "CI/CD"), ("ETL", "ELT")):
+            self.assertNotEqual(skills.meaning(a), skills.meaning(b))
+
+    def test_spellings_of_a_post(self):
+        job = {"title": "Dev", "description": "About us\nWe love Rust and k8s.\n\nRequirements:\n- KUBERNETES, amazon web services (AWS), AWS"}
+        self.assertEqual(skills.spellings(job), {"kubernetes": ["Kubernetes"], "aws": ["AWS", "Amazon Web Services"]})
+        self.assertEqual(skills.spellings({}), {})
+
     def test_every_relation_names_a_known_skill(self):
         for left, rights in skills._direct.items():
             for name in [left] + rights:

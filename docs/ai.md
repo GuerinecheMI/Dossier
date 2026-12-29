@@ -37,9 +37,16 @@ An AI that happens to be available is never used unless it was picked.
 - `ANSWER`, `LETTER`, `CV`, `FIELDS` and `BUTTONS` are the whole brief. Change the writing there. The person's own wishes
   (`ai.style`) are added at the end and can't overrule the rules about truth.
 - An AI never gets the person's name, email, phone or links.
-- `problems(text, source, job)` lists what the source doesn't back up: tools, numbers, names, ranks and results, links, placeholders,
+- `WORDING` tells the AI to use the job post's own words for what the person has really done, and to answer as many of its points as the facts can.
+- `problems(text, source, job, profile)` lists what the source doesn't back up: tools, numbers, names, ranks and results, links, placeholders,
   clichés. A reply with problems gets one more try. After that a letter is not saved, a resume line stays in the person's own words,
   and an answer goes to the person with the doubt written next to it.
+- `core.review` does the part of the check that plain letters go through too (`core.unsupported_claims`), before anything is sent by itself:
+  - Another name for the same thing is backed: JavaScript for JS, Kubernetes for k8s, customer support for customer service, network troubleshooting for “fixed routers”.
+  - A related tool isn't: Angular for React, Docker for Kubernetes, Nagios for Zabbix (`OWN_THING` lists tools that `skills.py` files under one name).
+  - Years count when the profile says them, or when the dates of the very work they are about add up to them. Three years as a waiter aren't three years of Python.
+  - “I haven't used Angular yet” is no claim. “You need Angular” still counts as one, because the next words are often “and I know it”.
+  - Employers and products that only the post names can't be claimed: “I worked at”, “I use”.
 - A resume line may only use what its own entry says, and may not lose a number.
 - Never drafted: salary, permits and visas, dates, consent, demographic and private questions (`may_draft`).
 - An answer to a list of choices is only ever a suggestion.

@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app import ai, apply, resume, writer  # noqa: E402
+from app import ai, apply, core, resume, writer  # noqa: E402
 from app.server import clean_profile  # noqa: E402
 from tests.test_apply import Base, field, gh  # noqa: E402
 
@@ -50,6 +50,43 @@ class Checks(unittest.TestCase):
 
     def test_the_post_lends_no_skills(self):
         self.assertIn("Ansible", self.wrong("As the post asks, I know Ansible well."))
+
+    def test_the_posts_word_for_the_same_thing_is_backed(self):
+        me = clean_profile({"skills": ["JS", "k8s", "Postgres", "Zabbix"], "headline": "Web developer", "experience": [
+            {"title": "Support agent", "place": "Harbour Net", "dates": "March 2021 - April 2024", "bullets": ["Customer service by phone", "Fixed routers in 200 homes"]}]})
+        wrong = lambda text: writer.problems(text, writer.facts(me), JOB, me)
+        for text in ("I write JavaScript.", "I deployed it on Kubernetes.", "I use PostgreSQL.", "I did Customer Support by phone.", "I helped clients.", "I did Network Troubleshooting in 200 homes.",
+                     "I did network monitoring with Zabbix.", "I have three years of experience in customer support.", "I haven't used Ansible yet.", "Your clients live in small towns."):
+            self.assertEqual(wrong(text), [], text)
+        for text, what in (("I write TypeScript.", "TypeScript"), ("I know Docker.", "Docker"), ("I use MySQL.", "MySQL"), ("I use Nagios.", "Nagios"), ("I managed the support team.", "manag"),
+                           ("I have four years of experience in customer support.", "four years"), ("I have 3 years of JavaScript.", "3 years"), ("I have 200 years of experience.", "200 years"),
+                           ("There is no project where I haven't used Ansible.", "Ansible"), ("I haven't used Ansible much.", "Ansible"), ("I'm a network engineer.", "network engineer"),
+                           ("I ran it in production.", "production")):
+            self.assertIn(what, wrong(text), text)
+
+    def test_a_word_that_only_looks_alike_backs_nothing(self):
+        me = "Experience with custom cables. I found bugs in a product. A special project. I go to university."
+        for text, what in (("I am an expert.", "expert"), ("I served customers.", "customers"), ("It ran in production.", "production"), ("I founded a club.", "founded"),
+                           ("I am a specialist.", "specialist"), ("I use Go daily.", "Go")):
+            self.assertIn(what, writer.problems(text, me, JOB), text)
+        self.assertEqual(writer.problems("I cut errors by 20 percent.", "Cut errors by 20%", JOB), [])
+
+    def test_the_post_lends_no_employers_or_products(self):
+        job = {**JOB, "description": "Barclays is one of our clients. We use Zuora."}
+        for text, what in (("I worked at Barclays.", "Barclays"), ("I use Zuora daily.", "Zuora"), ("I worked for Northwind Telecom.", "Northwind Telecom")):
+            self.assertIn(what, writer.problems(text, writer.facts(ME), job, ME), text)
+        self.assertEqual(writer.problems("Your Zuora setup interests me, and so does your work for Barclays.", writer.facts(ME), job, ME), [])
+
+    def test_the_draft_lends_no_skills(self):
+        job = {**JOB, "title": "Docker Engineer"}
+        draft = core.write_letter(job, ME)
+        self.assertEqual(writer.read_letter(reply(letter=GOOD + " I know Docker."), job, ME, draft)[1], ["Docker"])
+        self.assertEqual(writer.read_letter(reply(letter=GOOD + "\n\nAmina Test"), job, ME, draft)[1], [])
+
+    def test_the_ai_is_told_to_use_the_posts_words(self):
+        for guide in (writer.ANSWER, writer.LETTER, writer.CV):
+            self.assertIn(writer.WORDING, guide)
+            self.assertIn(writer.TRUTH, guide)
 
     def test_contact_details_never_go_to_an_ai(self):
         job = {**JOB, "id": 1}
@@ -134,6 +171,15 @@ class Cv(unittest.TestCase):
         self.assertIn("summary", got)
         self.assertEqual(list(got["rewrite"].values()), ["Helped 30 students configure routers and verify OSPF routes", "Built a glove that types"])
         self.assertTrue(any("Python" in b for b in bad), bad)
+
+    def test_the_posts_word_in_a_headline_and_a_line(self):
+        me = clean_profile({**ME, "headline": "JS developer", "projects": [{"name": "Shopfront", "summary": "A small shop site written in JS and run on k8s", "skills": ["JS", "k8s"]}]})
+        lines = writer.cv_lines(resume.build(JOB, me), me)
+        n = next(i for i, x in enumerate(lines, 1) if x["text"].startswith("A small shop"))
+        got, bad = writer.read_cv(reply(headline="JavaScript developer", summary="", lines=[{"n": n, "text": "Built a small shop site in JavaScript and ran it on Kubernetes"}]), JOB, me, lines)
+        self.assertEqual((got["headline"], len(got["rewrite"]), bad), ("JavaScript developer", 1, []))
+        got, bad = writer.read_cv(reply(headline="TypeScript developer", summary="", lines=[{"n": n, "text": "Built a small shop site in Angular and ran it on Docker"}]), JOB, me, lines)
+        self.assertEqual(got, {"rewrite": {}})
 
     def test_a_number_may_not_get_lost_or_change(self):
         lab = self.at("Helped 30")

@@ -1,17 +1,29 @@
 """A resume for one job, built only by selecting, ordering and grouping the user's own facts.
 
-Nothing is reworded here. When the person asks the AI to tailor a resume, its lines come in as choices["rewrite"], from the
+Nothing is reworded here but the names of skills: “k8s” reads “Kubernetes” when that is how the post says it, for the names in
+skills.SAME only. When the person asks the AI to tailor a resume, its lines come in as choices["rewrite"], from the
 person's own line to the new wording, after the checks in writer.py. A line that changes in the profile loses its rewrite."""
 import re
 import unicodedata
 
-from . import core, skills
+from . import core, pdf, skills
 
 WEIGHT = {"required": 3, "preferred": 1, "mentioned": 1}
 TITLES = ("Summary", "Skills", "Projects", "Experience", "Education", "Languages")
-MAX_PROJECTS, MIN_SKILLS = 4, 8
+MAX_PROJECTS, MORE_PROJECTS, MIN_SKILLS = 4, 6, 8
 GENERIC = set("""a an and the of for in on at to with or junior senior lead intern internship engineer developer remote part time full
 contract freelance job role position specialist assistant manager team new mid level entry graduate hybrid""".split())
+# Words of four letters or more that say nothing about what a job is. What is left tells which line fits a post the skill list can't read.
+PLAIN = """about above across after against align along also always among another around available back based because become been before being below
+best better between both bring candidate come company could daily days department different does done down during each easily employee
+employer ensure environment even every everyone excellent experience first follow from full further gave gain give good great group handle have help here
+high hour ideal include including individual into issue join just keep know knowledge large least like location long look made main make many
+member month more most much must need never next nice office often once only opportunity order organization other over part people perform
+person place plus position preferred prefer previous provide proven quality range related relevant remote require required requirement
+responsible responsibility responsibilities role same several should similar skill small some start strong successful such support take task team than that their
+them then there these they thing this those through time together toward under understand understanding until upon used user using very want
+week well were what when where which while will willing with within without work worked worker working would year your ability able applicant apply
+various overall own""".split()
 LANGUAGE_WORK = re.compile(r"translat|interpret|locali[sz]|linguist|transcri", re.I)
 # A sentence that starts like this leans on the one before it, so the two move together.
 LEANS = re.compile(r"^(also|this|that|these|those|it|its|they|there|then|which|so|and|but|as a result|since|now|later|before|after|however|i am|i also)\b", re.I)
@@ -155,12 +167,12 @@ def _contacts(p):
 
 
 def _pool(p):
-    """The skills the user listed, one per meaning. Tags on projects only help with matching: a lab tracker tagged CCNA
+    """The skills the user listed, one per meaning: not JS beside JavaScript, but EKS beside Kubernetes. Tags on projects only help with matching: a lab tracker tagged CCNA
     isn't a CCNA. Spoken languages have their own section."""
     spoken, found = {x["name"].casefold() for x in p["languages"]}, {}
     for name in p["skills"]:
         if name.casefold() not in spoken:
-            found.setdefault(skills.canonical(name).casefold(), name)
+            found.setdefault(skills.meaning(name), name)
     return list(found.values())
 
 
@@ -188,7 +200,29 @@ def _blocks(lines):
     return out
 
 
+def _known(name):
+    """The skills behind a name in the profile: itself, or those named in it, as in “HTML/CSS”."""
+    return [skills.canonical(name)] if skills.category(name) != "Other" else list(skills.find_skills(name)) or [name]
+
+
 # ---------- relevance ----------
+
+
+def _stem(word):
+    short = re.sub(r"(?:ments?|ing|ed|es|s|e)$", "", word)
+    return short if len(short) >= 4 else word
+
+
+def _content(text):
+    """{stem: the word as written} for the words that carry meaning, in order."""
+    out = {}
+    for word in re.findall(r"[^\W\d_]{4,}", text):
+        if _stem(word.lower()) not in EMPTY:
+            out.setdefault(_stem(word.lower()), word)
+    return out
+
+
+EMPTY = {_stem(w) for w in PLAIN}
 
 
 class Post:
@@ -202,6 +236,9 @@ class Post:
             words = re.findall(r"[^\W_][\w+#.]*[\w+#]|[^\W_]", job["title"])
         self.words = [w for w in dict.fromkeys(w.lower() for w in words) if len(w) > 2 and w not in GENERIC]
         self.text = job["title"] + "\n" + job["description"] if job else ""
+        self.said = skills.spellings(job) if job else {}
+        asks = [body for kind, body in skills.sections(job["description"]) if kind not in ("about", "benefits")] if job else []
+        self.content = set(_content("\n".join([job["title"]] + asks))) if job else set()
         share = {}
         for name, level in self.levels.items():
             for field in _fields([name]):
@@ -217,6 +254,22 @@ class Post:
         score = sum(WEIGHT[self.levels[s]] for s in direct) + sum(WEIGHT[self.levels[s]] / 2 for s in near)
         score += sum(core.has_term(w, text) for w in self.words)
         return score, direct, near
+
+    def shared(self, text):
+        """The words a text has in common with what the post asks for, the person's own forms of them."""
+        return [word.lower() for stem, word in _content(text).items() if stem in self.content] if self.content else []
+
+    def names(self, name):
+        """The post has this very name, a hyphen or a space aside."""
+        plain = lambda x: re.sub(r"[\s-]+", " ", x)
+        return bool(self.job) and core.has_term(plain(name), plain(self.text))
+
+    def wording(self, name):
+        """The skill as the post spells it. The person's own spelling stays when the post has it too, or has no other for the same thing."""
+        said = self.said.get(skills.meaning(name), [])
+        if not said or not skills.same(name) or any(core.has_term(x, name) for x in said):
+            return name
+        return said[0]
 
 
 def _why(post, score, direct, near):
@@ -267,22 +320,31 @@ def _rate(post, items, text):
         item["fits"] = item["score"] > 0
         if not item["fits"] and post.fields & _fields(item["row"].get("skills", []) + list(skills.find_skills(text(item["row"]))), item["name"]):
             item["fits"], item["why"] = True, SAME_FIELD
+        item["direct"], shared = direct, post.shared(text(item["row"]))
+        item["shared"] = len(shared)
+        if len(shared) > 1 and item["why"] in (NOTHING, SAME_FIELD):  # one word in common can be chance
+            item["fits"], item["why"] = True, "Shares words with the post: " + ", ".join(shared[:4])
     return items
 
 
 def _best(items):
-    return sorted(items, key=lambda x: (-x["fits"], -x["score"], x["pos"]))
+    return sorted(items, key=lambda x: (-x["fits"], -x["score"], -x["shared"], x["pos"]))
 
 
-def _projects(post, p, notes):
+def _projects(post, p, notes, most):
     items = _rate(post, _items("project", p["projects"], lambda r: r["name"] or r["summary"][:40] or r["link"]),
                   lambda r: r["name"] + "\n" + r["summary"])
     open_ = [x for x in _best(items) if x["id"] not in notes.choices["hide"]]
     enough = sum(x["fits"] for x in open_) >= 2
-    chosen = [x["id"] for x in open_ if x["fits"] or not enough][:MAX_PROJECTS]
+    fitting = [x for x in open_ if x["fits"] or not enough]
+    chosen, covered = [x["id"] for x in fitting[:MAX_PROJECTS]], {s for x in fitting[:MAX_PROJECTS] for s in x["direct"]}
+    for x in fitting[MAX_PROJECTS:]:  # one more when it shows a skill from the post that the others don't
+        if len(chosen) < most and not covered.issuperset(x["direct"]):
+            chosen.append(x["id"])
+            covered.update(x["direct"])
     out = []
     for x in _best(items):
-        dropped = NOTHING if enough and not x["fits"] else f"Only your {MAX_PROJECTS} closest projects are shown"
+        dropped = NOTHING if enough and not x["fits"] else f"Only your {len(chosen)} closest projects are shown"
         if notes.place(x, x["id"] in chosen, x["why"], dropped):
             out.append(x)
     return out
@@ -320,20 +382,25 @@ def _skill_lines(post, p, notes):
     rows = []
     for pos, name in enumerate(_pool(p)):
         canon = skills.canonical(name)
-        score, direct, near = post.weigh([name], "")
+        known = _known(name)
+        score, direct, near = post.weigh(known, "")
+        cat = next((c for c in (HEADINGS.get(k) or skills.category(k) for k in known) if c != "Other"), "Other")
         # Only for names the skill list doesn't know: known ones like "Go" need read_post's judgement.
-        named = bool(post.job) and skills.category(name) == "Other" and core.has_term(name, post.text)
-        rank = 2 if canon in post.levels or named else 1 if near or direct else 0
+        named = skills.category(name) == "Other" and post.names(name)
+        rank = 2 if direct or named else 1 if near else 0
         weight = WEIGHT[post.levels[canon]] if canon in post.levels else score
         why = _why(post, score, direct, near)
         if rank == 2 and not direct:
             why = f"The post names {name}"
-        linked = bool(rank) or bool(post.fields & _fields([name]))
+        linked = bool(rank) or bool(post.fields & _fields(known))
         if linked and not rank:
             why = SAME_FIELD
+        shared = post.shared(name) if cat == "Other" and not linked else []
+        if shared:
+            linked, why = True, "Shares words with the post: " + ", ".join(shared[:4])
         rows.append({"id": f"skill:{name}", "kind": "skill", "name": name, "pos": pos, "rank": rank, "weight": weight, "why": why,
-                     "cat": HEADINGS.get(canon) or skills.category(name), "linked": linked})
-    trim = bool(post.fields) and sum(r["linked"] and r["id"] not in notes.choices["hide"] for r in rows) >= MIN_SKILLS
+                     "text": post.wording(name), "exact": bool(post.said.get(skills.meaning(name))), "cat": cat, "linked": linked, "shared": bool(shared)})
+    trim = bool(post.fields) and sum(r["linked"] and not r["shared"] and r["id"] not in notes.choices["hide"] for r in rows) >= MIN_SKILLS
     groups = {}
     for r in rows:
         if notes.place(r, r["linked"] or not trim, r["why"]):
@@ -346,7 +413,7 @@ def _skill_lines(post, p, notes):
         members = groups[cat]
         return (cat == "Other", -sum(r["rank"] == 2 for r in members), -sum(r["rank"] == 1 for r in members),
                 order.index(cat) if cat in order else len(order))
-    return [{"label": cat, "text": ", ".join(r["name"] for r in sorted(groups[cat], key=lambda r: (-r["rank"], -r["weight"], r["pos"])))}
+    return [{"label": cat, "text": ", ".join(r["text"] for r in sorted(groups[cat], key=lambda r: (-r["rank"], -r["weight"], -r["exact"], r["pos"])))}
             for cat in sorted(groups, key=place)]
 
 
@@ -363,7 +430,8 @@ def _section(title, paragraphs=(), lines=(), entries=()):
 
 def _bullets(post, row):
     blocks = _blocks(row["bullets"])
-    blocks.sort(key=lambda b: -post.weigh([], "\n".join(b))[0])
+    rate = lambda text: (-post.weigh([], text)[0], -len(post.shared(text)))
+    blocks.sort(key=lambda b: rate("\n".join(b)))
     return [line for block in blocks for line in block]
 
 
@@ -391,6 +459,14 @@ def _tips(post, p, compare):
     tips = []
     if not p["email"]:
         tips.append("Add an email address so employers can reply")
+    mine = {k for name in p["skills"] for k in _known(name)}
+    texts = [r["name"] + "\n" + r["summary"] for r in p["projects"]] + ["\n".join([r["title"]] + r["bullets"]) for r in p["experience"]]
+    seen = set(skills.find_skills("\n".join(texts)))
+    # A tag on a project or a job is on no page, so an employer would never see it.
+    hidden = [(m["skill"], next((r.get("name") or r.get("title") for r in p["projects"] + p["experience"] if m["via"] in r["skills"]), ""))
+              for m in (compare or {}).get("matched", []) if m["level"] != "mentioned" and m["skill"] not in mine | seen]
+    for skill, where in [x for x in hidden if x[1]][:2]:
+        tips.append(f"The post names {skill}. “{where}” in your profile has it, but your skills don't. Add it there if you know it")
     for level, verb, most in (("required", "asks for", 2), ("preferred", "would like", 1), ("mentioned", "mentions", 1)):
         for m in [m for m in (compare or {}).get("missing", []) if m.get("level") == level][:most]:
             if level != "mentioned" or not tips:
@@ -415,10 +491,24 @@ def _tips(post, p, compare):
 
 
 def build(job, profile, choices=None):
+    """More than the usual number of projects only when they add a skill from the post, and never at the cost of another page."""
+    made = _build(job, profile, choices, MAX_PROJECTS)
+    if not any(x["kind"] == "project" for x in made["notes"]["left_out"]):
+        return made
+    more = _build(job, profile, choices, MORE_PROJECTS)
+    if more["doc"] == made["doc"]:
+        return made
+    try:
+        return more if pdf.page_count(more["doc"]) <= pdf.page_count(made["doc"]) else made
+    except pdf.Unsupported:  # another alphabet: the length isn't known
+        return made
+
+
+def _build(job, profile, choices, most):
     job, p, choices = _job(job), _profile(profile), _choices(choices)
     post, notes = Post(job), Notes(choices)
     lines = _skill_lines(post, p, notes)
-    projects = _projects(post, p, notes)
+    projects = _projects(post, p, notes, most)
     experience = _experience(post, p, notes)
     said = lambda text: choices["rewrite"].get(text, text)
     education = _plain_items(post, p, notes, "education", "education", lambda r: r["title"] or r["place"] or r["notes"][:40])
@@ -499,7 +589,8 @@ def check_facts(doc, profile, choices=None):
         "Experience": [_entry(r["title"], r["dates"], r["place"], bullets=[said(b) for b in r["bullets"]]) for r in p["experience"]],
         "Education": [_entry(r["title"], r["dates"], r["place"], r["notes"]) for r in p["education"]],
     }
-    categories = set(skills.CATEGORIES) | {"Other", ""}
+    categories = set(skills.CATEGORIES) | set(HEADINGS.values()) | {"Other", ""}
+    named = [x for name in _pool(p) for x in (name, *skills.same(name))]
     for section in doc.get("sections", []):
         title = section.get("title", "")
         need(title, title in TITLES)
@@ -510,7 +601,7 @@ def check_facts(doc, profile, choices=None):
                 need(text, title == "Languages" and _composed(text, [_spoken(x) for x in p["languages"] if x["name"]], ", "))
         for line in section.get("lines", []):
             need(line.get("label", ""), line.get("label") in categories)
-            need(line.get("text", ""), title == "Skills" and _composed(line.get("text", ""), _pool(p), ", "))
+            need(line.get("text", ""), title == "Skills" and _composed(line.get("text", ""), named, ", "))
         for entry in section.get("entries", []):
             # All of an entry has to come from one record, so a date can't move to another employer.
             def wrong(record):
