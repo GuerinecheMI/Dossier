@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import html
 import json
+import os
 import re
 import secrets
 import threading
@@ -422,7 +423,7 @@ class App:
             return {}
         if (method, path) == ("POST", "/api/quit"):
             threading.Timer(0.3, self.stop).start()  # after this reply has gone out
-            return {}
+            return {"pid": os.getpid()}
         if (method, path) == ("POST", "/api/wipe"):
             if body.get("confirm") != "delete everything":
                 raise Problem("Type “delete everything” to confirm")

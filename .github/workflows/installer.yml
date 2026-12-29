@@ -1,0 +1,46 @@
+name: Installer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python tools/build_installer.py
+      - run: python tools/build_extension.py
+      - run: python tests/windows/installer.py dist/Dossier-Setup.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: downloads
+          path: |
+            dist/Dossier-Setup.exe
+            dist/dossier-extension-*.zip
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'release'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: downloads
+      - run: gh release upload "$TAG" Dossier-Setup.exe dossier-extension-*.zip --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}

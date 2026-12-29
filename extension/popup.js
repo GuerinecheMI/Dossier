@@ -9,7 +9,7 @@ async function call(method, path, body) {
   try {
     res = await fetch((solo ? "/" : home) + "api/ext/" + path, { method, headers: { "X-Dossier-Token": token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   } catch {
-    throw new Error(solo ? "Dossier couldn't start. Try again" : "Dossier isn't running. Start it with run.bat");
+    throw new Error(solo ? "Dossier couldn't start. Try again" : "Dossier isn't running. Open Dossier on this computer, then try again");
   }
   const data = await res.json();
   if (res.status === 401) { show("pair"); }

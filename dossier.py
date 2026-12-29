@@ -1,13 +1,13 @@
 """Dossier: a job application desk that runs on your own computer.
 
-python dossier.py              start it and open the browser
-python dossier.py --install    Windows: desktop icon, start with Windows, start now
-python dossier.py --uninstall  Windows: remove the icon and the automatic start
+python dossier.py            start it and open its window
+python dossier.py --replace  the same, but stop one that is already running first
+python dossier.py --stop     stop it
 """
 import argparse
 import http.client
+import json
 import os
-import subprocess
 import sys
 import threading
 import time
@@ -23,25 +23,9 @@ from app.server import make_server
 
 HERE = Path(__file__).resolve().parent
 
-# Paths go in through the environment, so odd characters in them can't break the command.
-SHORTCUTS = """
-$ErrorActionPreference = 'Stop'
-$shell = New-Object -ComObject WScript.Shell
-foreach ($pair in @(@('Desktop', ''), @('Startup', ' --no-browser'))) {
-  $link = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath($pair[0])) 'Dossier.lnk'))
-  $link.TargetPath = $env:DOSSIER_PY
-  $link.Arguments = '"' + $env:DOSSIER_APP + '"' + $pair[1]
-  $link.WorkingDirectory = $env:DOSSIER_DIR
-  $link.IconLocation = $env:DOSSIER_ICON
-  $link.Save()
-}
-"""
-REMOVE = """
-foreach ($place in 'Desktop', 'Startup') {
-  $file = Join-Path ([Environment]::GetFolderPath($place)) 'Dossier.lnk'
-  if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
-}
-"""
+# The Windows installer puts a file named "installed" next to this one. Data then lives apart from the program, so an update or a removal can't touch it.
+INSTALLED = (HERE / "installed").exists() and os.environ.get("LOCALAPPDATA")
+DATA = Path(INSTALLED) / "Dossier" if INSTALLED else HERE / "data"
 
 
 def running(port):
@@ -56,16 +40,43 @@ def running(port):
         return False
 
 
+def ended(pid):
+    """Waits until that program has closed its files, so they can be replaced. True if it has."""
+    if os.name == "nt":
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        handle = kernel.OpenProcess(0x00100000, False, pid)  # only the right to wait for it
+        if not handle:
+            return True
+        done = kernel.WaitForSingleObject(ctypes.c_void_p(handle), 30000) == 0
+        kernel.CloseHandle(ctypes.c_void_p(handle))
+        return done
+    for _ in range(120):
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return True
+        time.sleep(0.25)
+    return False
+
+
 def stop(port):
-    """Asks a running Dossier to close, so a new version can take over."""
-    con = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-    con.request("POST", "/api/quit", headers={"X-Dossier": "1"})
-    con.getresponse().read()
-    con.close()
+    """Asks a running Dossier to close, so a new version can take over. True once none is running."""
+    if not running(port):
+        return True
+    try:
+        con = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        con.request("POST", "/api/quit", headers={"X-Dossier": "1"})
+        pid = json.loads(con.getresponse().read()).get("pid")  # 0.2 beta doesn't say
+        con.close()
+    except (OSError, http.client.HTTPException, ValueError):
+        pid = None
     for _ in range(40):
         if not running(port):
-            return
+            return ended(pid) if pid else True
         time.sleep(0.25)
+    return False
 
 
 def show(port, address):
@@ -81,46 +92,18 @@ def show(port, address):
         webbrowser.open(address)
 
 
-def powershell(script):
-    windowless = Path(sys.executable).with_name("pythonw.exe")
-    env = {**os.environ, "DOSSIER_PY": str(windowless if windowless.exists() else sys.executable),
-           "DOSSIER_APP": str(HERE / "dossier.py"), "DOSSIER_DIR": str(HERE), "DOSSIER_ICON": str(HERE / "static" / "dossier.ico")}
-    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], env=env, check=True)
-    return env["DOSSIER_PY"]
-
-
-def install(port):
-    python = powershell(SHORTCUTS)
-    print("Added a Dossier icon to your desktop. Dossier now starts with Windows.")
-    if running(port):
-        stop(port)
-    if not running(port):
-        subprocess.Popen([python, str(HERE / "dossier.py"), "--no-browser"], cwd=HERE, creationflags=0x00000008)  # detached
-        for _ in range(40):
-            if running(port):
-                break
-            time.sleep(0.25)
-        else:
-            sys.exit(f"Dossier didn't start. The reason should be in {HERE / 'data' / 'dossier.log'}")
-    show(port, f"http://127.0.0.1:{port}")
-    print("Dossier is running. You can close this window.")
-
-
 def main():
     parser = argparse.ArgumentParser(description="Dossier: a job application desk that runs on your own computer")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--data", default=str(HERE / "data"))
+    parser.add_argument("--data", default=str(DATA))
     parser.add_argument("--no-browser", action="store_true")
-    parser.add_argument("--install", action="store_true", help="Windows: add a desktop icon and start with Windows")
-    parser.add_argument("--uninstall", action="store_true", help="Windows: undo --install")
+    parser.add_argument("--stop", action="store_true", help="stop the Dossier that is running")
+    parser.add_argument("--replace", action="store_true", help="stop the Dossier that is running, then start this one")
     args = parser.parse_args()
-    if args.install or args.uninstall:
-        if os.name != "nt":
-            sys.exit("This part is for Windows. Here, start Dossier with ./run.sh")
-        if args.install:
-            return install(args.port)
-        powershell(REMOVE)
-        return print("Removed the desktop icon and the automatic start. Your data is still in the data folder.")
+    if (args.stop or args.replace) and not stop(args.port):
+        sys.exit("The Dossier that is running didn't stop")
+    if args.stop:
+        return
 
     if sys.stdout is None:  # started without a window, so messages go to a file
         Path(args.data).mkdir(parents=True, exist_ok=True)
