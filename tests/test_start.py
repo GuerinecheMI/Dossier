@@ -5,6 +5,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -63,6 +64,34 @@ class Start(unittest.TestCase):
 
     def test_stop_when_none_runs(self):
         self.assertTrue(dossier.stop(self.port))
+
+    def test_two_cannot_have_the_port(self):
+        from app.db import Store
+        from app.server import make_server
+        first = make_server(Store(self.temp.name), self.port)
+        second = Store(self.temp.name)
+        try:
+            with self.assertRaises(OSError):
+                make_server(second, self.port).server_close()
+        finally:
+            first.server_close()
+            first.app.store.con.close()
+            second.con.close()
+
+    def test_a_slow_one_is_still_running(self):
+        def answer():
+            con = slow.accept()[0]
+            time.sleep(3)
+            con.recv(1000)
+            con.sendall(b"HTTP/1.0 200 OK\r\nServer: Dossier\r\n\r\n")
+            con.close()
+        with socket.socket() as slow:
+            slow.bind(("127.0.0.1", self.port))
+            slow.listen()
+            thread = threading.Thread(target=answer)
+            thread.start()
+            self.assertTrue(dossier.running(self.port))
+            thread.join()
 
     def test_the_port_of_another_program(self):
         with socket.socket() as other:
