@@ -42,7 +42,7 @@ def folder():
     shutil.rmtree(out, ignore_errors=True)
     for name in ("app", "static", "extension"):
         shutil.copytree(ROOT / name, out / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    for name in ("dossier.py", "LICENSE"):
+    for name in ("dossier.py", "LICENSE", "NOTICES.md"):
         shutil.copy(ROOT / name, out / name)
     (out / "installed").write_text("Dossier was installed with Dossier-Setup.exe. Its data is in %LOCALAPPDATA%\\Dossier\n", encoding="utf-8")
     with zipfile.ZipFile(io.BytesIO(python())) as z:
