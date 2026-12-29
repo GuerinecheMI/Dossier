@@ -63,6 +63,7 @@ function select(id, label, options, { required = false, load = null } = {}) {
         el.querySelector(".select__value-container").prepend(value);
         el.querySelector(".requiredInput")?.remove();
         input.value = "";
+        input.style.opacity = "0"; // as the real one does once something is chosen
         close();
       });
       list.append(o);
@@ -98,6 +99,15 @@ function upload(id, label, required) {
     const file = e.target.files[0];
     if (!file) return;
     const box = el.querySelector(".file-upload__wrapper");
+    if (variant === "quietupload" && id === "resume") { // says nothing, starts late, and uses the bar that was turning before
+      const bar = document.getElementById("bar");
+      bar.style.display = "none";
+      setTimeout(() => (bar.style.display = "block"), 1700);
+      return setTimeout(async () => {
+        state[id] = { name: file.name, type: file.type, text: (await file.text()).slice(0, 20) };
+        bar.style.display = "none";
+      }, 8000);
+    }
     box.innerHTML = '<div role="progressbar" style="width:40px;height:8px;background:#999"></div> <span>Uploading...</span>';
     setTimeout(async () => {
       state[id] = { name: file.name, type: file.type, text: (await file.text()).slice(0, 20) };
@@ -159,6 +169,7 @@ function build() {
     $(`<div style="display:none"><label for="fax">Fax*</label><input id="fax" name="fax"></div>`),
     $(`<div style="opacity:0;height:0;overflow:hidden"><label for="nick">Nickname*</label><input id="nick" name="nick"></div>`),
   );
+  if (variant === "quietupload") form.append($(`<div id="bar" role="progressbar" style="width:40px;height:8px;background:#999"></div>`));
   if (variant === "invalid") form.querySelector("#question_1").pattern = "[0-9]+"; // the browser itself will refuse it
   if (variant === "preticked") form.querySelector("#news").checked = true;
   if (variant === "notice") form.append($(`<p>Processing of personal data</p>`));

@@ -68,6 +68,9 @@
     }
     if (el.tagName === "SELECT" && dressed(el)) return shown(dressed(el));
     if (el.type === "radio" || el.type === "checkbox") return shown(el) || shown(el.labels && el.labels[0]);
+    // A dropdown that holds a choice often makes its own input see-through. What the person sees is the box around it.
+    const box = el.closest("[class*=select__control]");
+    if (box) return shown(box);
     return shown(el);
   };
   // Libraries that hide the page's own list and draw another in its place. The list itself is what gets sent, so that one is filled in.
@@ -201,7 +204,16 @@
     return groups;
   }
 
+  // Something that has turned since before the first file was attached, such as a "Sign in with LinkedIn" button that never loads, says
+  // nothing about an upload or a list. Once it stops it counts again, because a page may use the same one for the upload.
+  const SPINNER = "[role=progressbar], [aria-busy=true], [class*=uploading i], [class*=spinner i], [class*=loading i]";
+  let turning = new Set(), sending = false;
+  const stopped = () => { for (const el of turning) if (!el.matches(SPINNER) || !shown(el)) turning.delete(el); };
+  const works = (el) => shown(el) && !turning.has(el) && !/scroll/i.test(el.getAttribute("aria-label") || ""); // Workable shows how far the page is scrolled as a progress bar
+
   function collect() {
+    if (!sending) turning = new Set(all(SPINNER).filter(shown));
+    stopped();
     found = new Map();
     const fields = [], used = new Set(), taken = new Set();
     const add = (key, spec, entry) => {
@@ -337,11 +349,13 @@
     const options = all("[role=option]", list);
     return (options.length ? options : all(":scope > *", list)).filter((o) => shown(o) && text(o) && o.getAttribute("aria-disabled") !== "true");
   }
+  const NOTHING = /^(no (matching )?(results?|options?|matches|items|data|records|schools)( (were )?(found|available))?|0 results|nothing found|loading|searching|(start )?typ(e|ing) to search|start typing)\W*$/i;
   function options(id) {
     const el = found.get(id)?.els[0];
     if (!el) return { options: [], loading: false };
-    const loading = all("[class*=loading i]", up(comboBox(el)) || document.body).some((n) => shown(n) && /loading/i.test(text(n)));
-    return { options: optionEls(el).map(text).slice(0, 500), loading };
+    const loading = all("[class*=loading i]", up(comboBox(el)) || document.body).some((n) => works(n) && /loading/i.test(text(n)));
+    const list = optionEls(el).map(text), nothing = list.length === 1 && NOTHING.test(list[0]); // some lists say "No results" or "Loading..." as if it were a choice
+    return { options: nothing ? [] : list.slice(0, 500), loading: loading || (nothing && /^loading/i.test(list[0])) };
   }
   function pickOption(id, wanted) {
     const el = found.get(id)?.els[0];
@@ -410,6 +424,8 @@
   function attach(id, file) {
     const f = found.get(id);
     if (!f || f.type !== "file") return false;
+    stopped();
+    sending = true;
     const el = f.els[0];
     const bytes = Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0));
     const dt = new DataTransfer();
@@ -473,7 +489,8 @@
 
   // ---------- state of the page ----------
   function busy() {
-    if (all("[role=progressbar], [aria-busy=true], [class*=uploading i], [class*=spinner i]").some(shown)) return true;
+    stopped();
+    if (all("[role=progressbar], [aria-busy=true], [class*=uploading i], [class*=spinner i]").some(works)) return true;
     return all("div, span, p, button").some((n) => !n.children.length && /^(uploading\b.{0,80}|(analy[sz]ing|parsing|processing)( (your )?(resume|cv|file|document))?\W*)$/i.test(text(n)) && shown(n));
   }
 
@@ -501,7 +518,7 @@
   }
   const nextButtons = () => buttons().filter((b) => /^(next|continue|next step|save (and|&) continue|weiter|n[aä]chster schritt|suivant|continuer|siguiente|continuar)$/i.test(buttonText(b)));
 
-  const CLOSED = /no longer (open|accepting|available)|job (posting )?(you're looking for )?(might have |may have |has )?(closed|been removed|been filled)|job not found|position has (been filled|closed)|we couldn't find anything here/i;
+  const CLOSED = /no longer (open|accepting|available)|job (posting )?(you're looking for )?(might have |may have |has )?(closed|been removed|been filled)|job not found|position has (been filled|closed)|we couldn't find anything here|page you requested (was not|could not be) found/i;
   const DONE = /thank(s| you) for (applying|your application|your interest in joining)|application (has been |was )?(successfully )?(submitted|received|sent)\b|we('ve| have) received your application|application complete\b|(vielen dank|danke) f[uü]r (ihre|deine) bewerbung|(ihre|deine) bewerbung (wurde|ist) (erfolgreich )?(gesendet|[uü]bermittelt|eingegangen)|votre candidature a (bien )?[eé]t[eé] (envoy[eé]e|re[cç]ue|transmise)|gracias por (tu|su) (solicitud|candidatura)/gi;
   const FAILED = /(couldn't|could not|can't|cannot|unable to|failed to|wasn't|was not|not been) (be )?(submit|sen[dt]|process|receiv)/gi;
   // The site broke: whether the application arrived is anyone's guess.

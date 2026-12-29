@@ -277,19 +277,33 @@ async function reach(run) {
 
 // ---------- custom dropdowns ----------
 const norm = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
+// Lever writes countries as three letters: "Algiers, Algiers, DZA". Most start with the two-letter code, and these don't.
+const CODES = new Map("ABWAW AGOAO ALAAX ANDAD AREAE ARMAM ATAAQ ATFTF ATGAG AUTAT BDIBI BENBJ BESBQ BGDBD BHSBS BIHBA BLRBY BLZBZ BRBBB BRNBN CAFCF CHLCL CHNCN CODCD COGCG COKCK COMKM CPVCV CUWCW CYMKY DNKDK ESHEH ESTEE FLKFK FROFO FSMFM GINGN GLPGP GNBGW GNQGQ GRDGD GRLGL GUFGF GUYGY IRLIE IRQIQ ISRIL JAMJM KAZKZ KORKR LBRLR LBYLY MACMO MAFMF MDGMG MDVMV MEXMX MLTMT MNEME MNPMP MOZMZ MTQMQ MYTYT NIUNU PAKPK PCNPN PLWPW PNGPG POLPL PRKKP PRTPT PRYPY PYFPF SENSN SGSGS SLBSB SLVSV SPMPM SRBRS SURSR SVKSK SVNSI SWESE SWZSZ SYCSC TCDTD TKMTM TUNTN TURTR TUVTV UKRUA URYUY WLFWF".split(" ").map((c) => [c.slice(0, 3), c.slice(3)]));
+const REGIONS = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+// The browser's name for a country, where people mostly write another one.
+const NAMES = { "türkiye": "turkey", "hong kong sar china": "hong kong", "macao sar china": "macao", "côte d’ivoire": "ivory coast", "palestinian territories": "palestine", "congo - kinshasa": "dr congo", "myanmar (burma)": "myanmar" };
+const usual = (name) => ({ "czech republic": "czechia", "türkiye": "turkey", "united states of america": "united states" })[name] || name;
+function country(part) {
+  const code = part.toUpperCase();
+  if (!/^[A-Z]{3}$/.test(code)) return part;
+  try { const name = norm(REGIONS.of(CODES.get(code) || code.slice(0, 2)) || part); return NAMES[name] || name; } catch { return part; }
+}
 function choose(options, wanted, typed) {
   const w = norm(wanted);
   const exact = options.find((o) => norm(o) === w);
   if (exact) return exact;
-  const starts = options.filter((o) => norm(o).startsWith(`${w} +`) || norm(o).startsWith(`${w},`));
+  const the = options.filter((o) => norm(o).replace(/^the /, "") === w.replace(/^the /, "")); // "The University of Manchester"
+  if (the.length === 1) return the[0];
+  const starts = options.filter((o) => norm(o).startsWith(`${w} +`) || (typed && norm(o).startsWith(`${w},`)));
   if (starts.length === 1) return starts[0];
   if (!typed) return null;
   // Suggested places: "Algiers, Algeria" is "Algiers, Algiers, Algeria". The city comes first, the rest are whole parts.
   const split = (s) => norm(s).split(",").map((p) => p.trim()).filter(Boolean);
   const [city, ...rest] = split(w);
-  const hits = [...new Set(options)].filter((o) => { const [first, ...more] = split(o); return first === city && rest.every((p) => more.includes(p)); });
+  const hits = [...new Set(options)].filter((o) => { const [first, ...more] = split(o); return first === city && rest.every((p) => more.includes(p) || country(more.at(-1) || "") === usual(p)); });
   const named = hits.filter((o) => split(o)[1] === city); // the region named after the city is the well-known one
-  return hits.length === 1 ? hits[0] : named.length === 1 ? named[0] : null;
+  const short = !rest.length ? [] : hits.filter((o) => hits.every((x) => split(o).every((p) => split(x).includes(p)))); // "Manchester, England, GBR" next to the same with its county
+  return hits.length === 1 ? hits[0] : named.length === 1 ? named[0] : short.length === 1 ? short[0] : null;
 }
 
 async function listOptions(run, id, limit) {
@@ -304,13 +318,18 @@ async function listOptions(run, id, limit) {
   return got || [];
 }
 
-async function readChoices(run, id) {
-  await page(run, "openCombo", id, false);
-  let options = await listOptions(run, id, 1200);
-  if (!options.length) {
-    await page(run, "openCombo", id, true);
-    options = await listOptions(run, id, 1200);
+// Opens a list with a key or with the mouse. What worked once on a form is tried first from then on.
+async function openList(run, id, limit) {
+  for (const mouse of run.mouse ? [true, false] : [false, true]) {
+    await page(run, "openCombo", id, mouse);
+    const options = await listOptions(run, id, limit);
+    if (options.length) { run.mouse = mouse; return options; }
   }
+  return [];
+}
+
+async function readChoices(run, id) {
+  const options = await openList(run, id, 1200);
   await page(run, "closeCombo", id);
   return options;
 }
@@ -318,18 +337,16 @@ async function readChoices(run, id) {
 async function chooseInCombo(run, field, value) {
   let pick = null;
   if (field.options.length) {
-    await page(run, "openCombo", field.id, false);
-    let options = await listOptions(run, field.id, 2000);
-    if (!options.length) { await page(run, "openCombo", field.id, true); options = await listOptions(run, field.id, 2000); }
-    pick = choose(options, value, false);
+    pick = choose(await openList(run, field.id, 2000), value, false);
   }
   if (!pick) { // a list that loads while you type, or one too long to show at once
-    for (const query of new Set([value, value.split(",")[0].trim()])) {
+    const queries = [...new Set([value, value.split(",")[0].trim()])];
+    for (const query of queries) {
       if (!(await page(run, "typeCombo", field.id, query))) { // a button's search box takes a moment to come up
         await sleep(400);
         if (!(await page(run, "typeCombo", field.id, query))) break;
       }
-      pick = choose(await listOptions(run, field.id, LIMITS.options), value, !field.options.length); // from a known list only the very option
+      pick = choose(await listOptions(run, field.id, query === queries.at(-1) ? LIMITS.options : 3000), value, !field.options.length); // from a known list only the very option
       if (pick) break;
     }
   }

@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 0.3 beta, 29 December 2026
 
 - Dossier finds companies by itself. A database of careers pages updates itself on GitHub every day, your copy downloads it once a day and reads the pages that suit you, and it learns more from your own searches. The list of companies kept by hand is gone.
 - Resumes, letters and answers use the job post's own words for what you have really done: "JS" becomes "JavaScript" when the post says so, and more of your matching work is shown. The checks no longer refuse such honest wording, and catch more made-up claims, such as years of experience your dates don't show.
@@ -8,6 +8,10 @@
 - Your profile can hold your street, postal code and state, for forms that ask. They aren't on your resume.
 - More forms can be read: those built from closed-off components, such as SmartRecruiters', lists that a library draws in its own way, dropdowns with a search box, dates in several boxes, and forms in a frame of the same site.
 - In "I check and submit", the next step of a form is filled in when you get there.
+- Tried on real application forms, without sending any. Dropdowns that Dossier filled in are no longer listed as missing, the city is chosen on Lever and Ashby too, and long lists of schools are searched.
+- Forms are ready sooner: about 15 seconds instead of 35 on Greenhouse, and 10 instead of 70 on some Lever pages.
+- More wordings of the questions about work permits, age, languages, your last university and where you live are understood. Questions that only look like one of these, such as "Have you ever been denied the right to work?", are left to you.
+- A link to your GitHub no longer lands in a question that only mentions GitHub.
 - When Dossier picks jobs by itself, it waits 15 days before it applies to the same company again. You can change that in Auto-apply.
 - Dossier notices when a site says you already applied, and lets no AI write unseen where the employer asks for that.
 - The app works on its own: it opens a browser window of its own, fills in and sends applications there, and needs no extension. It uses the Chrome or Edge that is already installed.
