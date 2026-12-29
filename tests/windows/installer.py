@@ -59,8 +59,7 @@ def state():
     log = DATA / "dossier.log"
     return "\n".join(("The log:", log.read_text(encoding="utf-8", errors="replace")[-6000:] if log.exists() else "There is none",
                       "On the port:", powershell("Get-NetTCPConnection -LocalPort 8765 | Format-Table State, LocalAddress, OwningProcess | Out-String"),
-                      "Running:", powershell("Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | Format-List ProcessId, ParentProcessId, CreationDate, CommandLine | Out-String"),
-                      "Crashes:", powershell("Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error','Windows Error Reporting'} -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message | Out-String")))
+                      "Running:", powershell("Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | Format-List ProcessId, ParentProcessId, CreationDate, CommandLine | Out-String")))
 
 
 def check(true, what):
@@ -71,9 +70,12 @@ def check(true, what):
 
 def owner():
     """The process that answers on Dossier's port, and its program."""
-    pid = powershell("(Get-NetTCPConnection -LocalPort 8765 -State Listen).OwningProcess")
-    print("   on the port:", pid.split(), flush=True)
-    return pid, powershell(f"(Get-Process -Id {pid}).Path")
+    lines = subprocess.run(["netstat", "-ano", "-p", "TCP"], check=True, capture_output=True, text=True).stdout.splitlines()  # PowerShell shows only one when there are two
+    pids = [line.split()[-1] for line in lines if "127.0.0.1:8765 " in line and "LISTENING" in line]
+    print("   on the port:", pids, flush=True)
+    if len(pids) > 1:
+        sys.exit(f"Wrong: two are running at once. {state()}")
+    return (pids[0], powershell(f"(Get-Process -Id {pids[0]}).Path")) if pids else ("", "")  # none, for a moment, while one replaces another
 
 
 def setup(*options):
@@ -105,6 +107,7 @@ print("\n== Open it from the desktop while it runs", flush=True)
 os.startfile(desktop)
 until(lambda: ask("GET", "/api/apply")["own"]["running"], "its own window opens", 100)
 check(owner()[0] == first, "it is still the same one")
+until(lambda: len(powershell("(Get-Process pythonw).Id").split()) == 1, "the second one has ended")  # its files can't be replaced before that
 
 print("\n== Update, while it runs with its window open", flush=True)
 (APP / "app" / "left_over.py").write_text("")
@@ -119,7 +122,7 @@ check(second != first and ask("GET", f"/api/jobs/{job}")["company"] == "Sample C
 
 print("\n== Replace one that is running", flush=True)
 subprocess.Popen([str(WINDOWLESS), str(APP / "dossier.py"), "--replace"], cwd=APP)
-until(lambda: answers() and owner()[0] != second, "another one took over")
+until(lambda: answers() and owner()[0] not in ("", second), "another one took over")
 
 print("\n== Remove", flush=True)
 subprocess.run([str(APP / "unins000.exe"), *SILENT], check=True, timeout=300)

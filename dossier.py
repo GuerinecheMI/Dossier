@@ -33,6 +33,8 @@ def running(port):
     """True if Dossier itself, not some other program, answers on this port."""
     try:
         con = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+        con.connect()
+        con.sock.settimeout(15)  # something is there, and a busy computer can make it slow
         con.request("GET", "/")
         found = con.getresponse().getheader("Server", "").startswith("Dossier")
         con.close()
@@ -132,7 +134,12 @@ def main():
     try:
         server = make_server(Store(args.data), args.port)
     except OSError:
-        sys.exit(f"Another program is using port {args.port}. Try: python dossier.py --port 8770")
+        if not running(args.port):
+            sys.exit(f"Another program is using port {args.port}. Try: python dossier.py --port 8770")
+        print(f"Another Dossier started first, at {address}")
+        if not args.no_browser:
+            show(args.port, address)
+        return
     app = server.app
     app.browser = Own(app)
     app.start_timer()

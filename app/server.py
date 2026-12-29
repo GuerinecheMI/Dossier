@@ -659,6 +659,7 @@ def make_handler(app):
 
 class _Server(ThreadingHTTPServer):
     request_queue_size = 128  # the page asks for some 30 files at once, and Windows refuses what doesn't fit in line
+    allow_reuse_address = os.name != "nt"  # on Windows this would let two Dossiers have the port at once
 
 
 def make_server(store, port):
