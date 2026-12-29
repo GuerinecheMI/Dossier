@@ -23,8 +23,7 @@ class Start(unittest.TestCase):
         from app.db import Store
         store = Store(self.temp.name)
         store.put("settings", {**(store.get("settings") or {}), "auto": False})  # no job site is searched
-        if hasattr(store, "close"):
-            store.close()
+        store.con.close()  # Windows can't delete an open file
 
     def tearDown(self):
         dossier.stop(self.port)
