@@ -566,7 +566,7 @@ def _unshown_years(text, source, profile):
     said = [(line, _years(m)) for line in source.splitlines() for m in SPAN.finditer(line)]
     if profile.get("years_experience"):
         said.append((" ".join([profile.get("headline") or ""] + [e.get("title") or "" for e in profile.get("experience", [])]), float(profile["years_experience"])))
-    plain = lambda s: f" {' '.join(re.findall(r'[^\s.,;:!?()]+', s.lower()))} "
+    plain = lambda s: " " + " ".join(re.findall(r"[^\s.,;:!?()]+", s.lower())) + " "
     flat, out = plain(source), []
     for clause in CLAUSE.split(text):
         for m in SPAN.finditer(clause):
