@@ -1,11 +1,12 @@
 /* How Dossier looks and runs on this computer. Everything here is saved the moment it changes. */
 import { h, icon, mark, memory, swap } from "../lib/dom.js";
-import { get, post } from "../lib/api.js";
+import { get, post, put } from "../lib/api.js";
 import { again, go } from "../lib/router.js";
 import { forgetProfile, refresh, state, subscribe } from "../lib/store.js";
 import { ask, choice, copy, guard, save, toast } from "../lib/ui.js";
 import { setTheme, stopped } from "../main.js";
 import { aiSettings } from "../parts/ai.js";
+import { ours, own } from "../parts/connect.js";
 
 export default {
   title: "Settings",
@@ -16,7 +17,7 @@ export default {
     /* extension */
     const seen = h("p", {});
     const copyCode = h("button", { class: "btn", onclick: () => copy(s.token, "Code copied") }, icon("copy", 18), "Copy code");
-    const drawSeen = () => { const on = !!state.apply?.extension_ok; seen.className = "seen " + (on ? "good" : "quiet"); swap(seen, icon(on ? "check" : "plug", 18), on ? "Paired and working" : "Not seen in the last two minutes"); copyCode.classList.toggle("key", !on); };
+    const drawSeen = () => { const on = !!state.apply?.extension_ok; seen.hidden = ours(); seen.className = "seen " + (on ? "good" : "quiet"); swap(seen, icon(on ? "check" : "plug", 18), on ? "Paired and working" : "Not seen in the last two minutes"); copyCode.classList.toggle("key", !on); };
     drawSeen();
 
     const ai = aiSettings(s);
@@ -53,8 +54,10 @@ export default {
     if (solo) drawSites(sites);
     root.append(h("div", { class: "page formpage" }, h("header", { class: "pagehead" }, h("h1", {}, "Settings")), h("div", { class: "panel settings" },
       part("Look", "Light, dark, or the same as the rest of your computer.", choice("Look", [{ value: "", label: "Computer", icon: "screen" }, { value: "light", label: "Light", icon: "sun" }, { value: "dark", label: "Dark", icon: "moon" }], memory.get("look", ""), setTheme)),
+      own() && part("Where forms open", "Dossier can work in a window of its own, or in the browser you use every day.", choice("Where forms open", [{ value: "own", label: `Its own ${own().name} window` }, { value: "mine", label: "My browser" }], ours() ? "own" : "mine", guard(async (browser) => { await put("/api/apply/settings", { browser }); await refresh(); drawSeen(); toast(browser === "own" ? "Forms open in Dossier's own window" : "Forms open in your browser, through the extension"); })),
+        h("p", { class: "quiet" }, own().error || "Its own window needs nothing installed. It keeps its own sign-ins, and opens by itself when auto-apply has work. My browser needs the extension below.")),
       solo ? part("Other sites", "Dossier reads the job sites it knows, and fills in Greenhouse, Lever, Ashby and Workable forms. For careers pages and forms elsewhere it needs your browser's permission.", sites)
-        : part("Browser extension", "It fills in application forms from your profile, and saves jobs from any site.", seen, h("div", { class: "paircode" }, h("code", { "aria-label": "Pairing code" }, s.token), copyCode),
+        : part("Browser extension", own() ? "Only for “My browser”, and for saving a job from any site with one press." : "It fills in application forms from your profile, and saves jobs from any site.", seen, h("div", { class: "paircode" }, h("code", { "aria-label": "Pairing code" }, s.token), copyCode),
         h("ol", { class: "howto" }, h("li", {}, "In Chrome open ", h("code", {}, "chrome://extensions"), ", in Edge ", h("code", {}, "edge://extensions"), ", and turn on Developer mode."), h("li", {}, "Press Load unpacked and choose the ", h("code", {}, "extension"), " folder inside the Dossier folder."), h("li", {}, "Press the Dossier button in your browser, paste the code and press Pair with Dossier."))),
       part("AI", "Writes answers to open questions, letters and resumes from your profile. What it writes is checked against your profile, and Dossier works without it too.", ai.el),
       part("Your data", solo ? "Your profile, jobs, letters and answers are kept inside this extension, on this computer. Removing the extension deletes them, so save a backup now and then." : "Your profile, jobs, letters and answers are in one file on this computer.",

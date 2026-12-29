@@ -44,7 +44,7 @@ export const jobOf = (item) => ({ id: item.job_id, ...auto.jobs.find((j) => j.id
 
 /* ---------- the words ---------- */
 export const REASONS = {
-  check: ["Check and submit", "The form is filled in, in a tab of your browser. Look it over and press submit there. Dossier marks the job as sent once the site confirms it."],
+  check: ["Check and submit", "The form is filled in, in a tab of its own. Look it over and press submit there. Dossier marks the job as sent once the site confirms it."],
   captcha: ["Prove you're a person", "The site wants proof that a person is applying, and Dossier never gets around that check. Solve it in the open tab and press submit there. Dossier marks the job as sent once the site confirms it."],
   login: ["Sign in to apply", "The site asks for an account, and Dossier never signs in for you. Sign in and finish the form in the open tab."],
   code: ["Enter the emailed code", "The site sent a code to your email. Enter it in the open tab to finish."],
@@ -70,9 +70,14 @@ export const saved = () => (auto.data?.settings.on ? "Answers saved. It's queued
 export const formUrl = (item) => (/^https?:\/\//i.test(item.url || "") ? item.url : null);
 
 /* Asks the extension to start now and to show the first form, because the person just pressed the button. */
-export const begin = () => postMessage({ dossier: "begin" }, location.origin);
+export const begin = () => (state.apply?.own?.used ? post("/api/browser/begin").catch((e) => toast(e.message, { bad: true })) : postMessage({ dossier: "begin" }, location.origin));
 /* Brings up the tab the extension left open for this application, or opens the form again when that tab is gone. */
-export function showForm(item) {
+export async function showForm(item) {
+  if (state.apply?.own?.used) { // its tabs are in the app's own window, which this page may not be in
+    const got = await post("/api/browser/show", { job_id: item.job_id }).catch(() => null);
+    if (!got?.ok) open(formUrl(item), "_blank", "noopener");
+    return;
+  }
   const again = setTimeout(() => done(false), 700);
   const hear = (e) => { if (e.source === window && e.origin === location.origin && e.data?.dossier === "shown") done(e.data.ok); };
   const done = (ok) => { clearTimeout(again); removeEventListener("message", hear); if (!ok) open(formUrl(item), "_blank", "noopener"); };

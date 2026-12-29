@@ -414,7 +414,7 @@ class Flow(Base):
         self.assertEqual(base64.b64decode(self.file(task, "letter")[1]["data"]), b"Dear team")
         self.assertEqual(self.file(task, "other")[0], 404)
         state = self.ok("GET", "/api/state")["apply"]
-        self.assertEqual(state, {"on": True, "waiting": 0, "extension_ok": True, "active": {"job_id": jid, "title": "Network Engineer 1", "company": "Acme 1"}})
+        self.assertEqual(state, {"on": True, "waiting": 0, "extension_ok": True, "own": None, "active": {"job_id": jid, "title": "Network Engineer 1", "company": "Acme 1"}})
         self.assertEqual(self.allow(task)[0], 200)
         self.assertEqual(self.allow(task)[0], 409)  # once per run
         self.assertEqual(self.result(task)[0], 200)
@@ -458,7 +458,7 @@ class Flow(Base):
 
     def test_off_by_default_and_kill_switch(self):
         self.store.put("settings", {})
-        self.assertEqual(self.ok("GET", "/api/apply")["settings"], {"on": False, "pick": False, "others": False, "min_score": 70, "daily": 10, "mode": "check"})
+        self.assertEqual(self.ok("GET", "/api/apply")["settings"], {"on": False, "pick": False, "others": False, "min_score": 70, "daily": 10, "mode": "check", "browser": "own"})
         jid = self.ready()
         self.assertEqual(self.next(), "off")
         self.settings(on=True)
@@ -480,10 +480,10 @@ class Flow(Base):
 
     def test_settings_are_limited_and_survive_the_settings_page(self):
         got = self.settings(on="yes", daily=500, min_score=-4)
-        self.assertEqual(got["settings"], {"on": False, "pick": False, "others": False, "min_score": 0, "daily": 50, "mode": "send"})
+        self.assertEqual(got["settings"], {"on": False, "pick": False, "others": False, "min_score": 0, "daily": 50, "mode": "send", "browser": "own"})
         self.settings(on=True, daily=3)
         self.ok("PUT", "/api/settings", {"auto": False})
-        self.assertEqual(self.ok("GET", "/api/apply")["settings"], {"on": True, "pick": False, "others": False, "min_score": 70, "daily": 3, "mode": "send"})
+        self.assertEqual(self.ok("GET", "/api/apply")["settings"], {"on": True, "pick": False, "others": False, "min_score": 70, "daily": 3, "mode": "send", "browser": "own"})
 
     def test_daily_limit_by_local_day(self):
         jid, other = self.ready(1), self.ready(2)

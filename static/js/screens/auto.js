@@ -6,6 +6,7 @@ import { go } from "../lib/router.js";
 import { state } from "../lib/store.js";
 import { ask, choice, copy, dialog, guard, menuButton, newId, toast, toggle, waiting } from "../lib/ui.js";
 import { logo } from "../parts/job-bits.js";
+import { openOurs } from "../parts/connect.js";
 import { act, auto, begin, change, formUrl, headline, jobOf, loadAuto, maybeSent, needs, onAuto, placeError, questionBox, reason, saved, showForm, toCheck, waitingItems } from "../parts/dock.js";
 
 const LIMITS = { min_score: [0, 100, 5], daily: [1, 50, 1] };
@@ -40,7 +41,7 @@ export default {
     const reach = (s) => (s.pick ? `the jobs in Ready to send, and jobs it picks itself with a match of ${s.min_score} or more` : "the jobs in Ready to send");
     const sentence = (d) => {
       const s = d.settings;
-      if (s.mode === "check") return s.on ? "Dossier fills in the forms of the jobs in Ready to send and opens them in your browser. You check and submit each one." : "Nothing is opened. Turn it on and Dossier fills in the forms of the jobs in Ready to send, for you to check and submit.";
+      if (s.mode === "check") return s.on ? "Dossier fills in the forms of the jobs in Ready to send and opens them in tabs. You check and submit each one." : "Nothing is opened. Turn it on and Dossier fills in the forms of the jobs in Ready to send, for you to check and submit.";
       if (!s.on) return `Nothing is sent. Turn it on and Dossier fills in and submits ${reach(s)}, up to ${s.daily} a day.`;
       if (!d.extension.ok) return "Nothing goes out yet, because the browser extension isn't connected.";
       if (d.sent_today >= s.daily) return `Today's limit of ${s.daily} is reached. It carries on tomorrow.`;
@@ -69,7 +70,7 @@ export default {
       const input = $("[data-key=on]", parts.main), d = auto.data;
       input.checked = d.settings.on; // it shows what is true, and changes once the server has it
       if (d.settings.on) return save({ on: false }, d.items.some((i) => i.state === "submitting") ? "Auto-apply is off. The one being sent right now may still go out" : "Auto-apply is off");
-      if (await confirm(d)) { await save({ on: true }, "Auto-apply is on"); if (d.settings.mode === "check") begin(); }
+      if (await confirm(d)) { await save({ on: true }, "Auto-apply is on"); if (d.settings.mode === "check" || d.own?.used) begin(); }
     });
     const drawMain = (d) => {
       const s = d.settings, active = d.items.find((i) => i.state === "filling" || i.state === "submitting");
@@ -169,8 +170,10 @@ export default {
       h("li", {}, "Open the extension from the toolbar, paste the code and choose Pair with Dossier.")), h("div", { class: "acts" }, pair(key))];
     const drawExtension = (d) => {
       const e = d.extension, key = !waitingItems().length, seen = e.seen_at && !e.ok ? since(e.seen_at) : "";
-      part(parts.extension, [e.ok, seen, key], () => (e.ok ? [h("h2", { tabindex: "-1" }, "Browser extension"), h("p", { class: "status good" }, icon("check", 18), "Connected"), h("p", { class: "quiet" }, "Keep the browser open. Forms open in a tab of their own.")]
-        : [h("h2", { tabindex: "-1" }, "Browser extension"), h("p", { class: "status" }, icon("plug", 18), "Not connected"),
+      part(parts.extension, [e.ok, seen, key, d.own], () => (d.own?.used ? [h("h2", { tabindex: "-1" }, "Dossier's browser"), h("p", { class: "status good" }, icon("check", 18), d.own.running ? `${d.own.name}, open` : `${d.own.name}, opens when there's something to do`),
+        h("p", { class: "quiet" }, "Dossier works in a window of its own, apart from the browser you use. If a job site wants an account, sign in there once."), h("button", { class: "btn small", "data-key": "ours", onclick: guard(openOurs) }, "Show the window")]
+        : e.ok ? [h("h2", { tabindex: "-1" }, "Browser extension"), h("p", { class: "status good" }, icon("check", 18), "Connected"), h("p", { class: "quiet" }, "Keep the browser open. Forms open in a tab of their own.")]
+        : [h("h2", { tabindex: "-1" }, "Browser extension"), h("p", { class: "status" }, icon("plug", 18), "Not connected"), d.own && h("p", { class: "quiet" }, d.own.error), d.own && h("button", { class: "btn small", "data-key": "ours", onclick: guard(async () => { await openOurs(); await loadAuto(); }) }, "Use Dossier's own window"),
           h("p", { class: "quiet" }, seen ? `Last heard from ${seen}. Open the browser it's in and it connects by itself.` : "It fills in the forms in Chrome or Edge. Setting it up takes four steps."),
           seen ? h("details", {}, h("summary", {}, "Set it up again"), setup(false)) : setup(key),
           location.port !== "8765" && h("p", { class: "quiet fine" }, `The extension looks for Dossier on port 8765, and this one runs on ${location.port || "another port"}.`)]));

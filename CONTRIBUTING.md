@@ -32,6 +32,7 @@ For the program there is nothing to build. The [full extension](docs/full-extens
 | `node --test relay/worker.test.mjs` | The relay | Seconds |
 | `node tests/browser/test_extension.js` | The extension on sample forms | 3 to 7 minutes |
 | `node tests/browser/test_real_server.js` | The extension with the real program | 3 to 5 minutes |
+| `python tests/browser/own_browser.py` | The app with its own browser. Needs Chrome or Edge, and openssl | 5 minutes |
 | `node tests/browser/test_ai_settings.js` | The AI choices, with a tiny model | 1 minute |
 | `node tests/browser/test_full_extension.js` | The full extension, after `python tools/build_extension.py` | 1 minute |
 | `FULL=1 node tests/browser/test_real_server.js` | Sample applications with the full extension | 3 minutes |

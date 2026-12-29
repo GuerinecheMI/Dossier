@@ -6,7 +6,8 @@ Dossier runs on your computer. The project has no server, no accounts and no ana
 
 - **Your profile, resumes, jobs, letters and answers:** in the file `data/dossier.db`, inside the Dossier folder. It isn't encrypted, so use disk encryption if other people use your computer. With the full extension, it's in the extension's own storage in your browser profile, and removing the extension deletes it.
 - **API keys and the relay's access code:** in the same place. They are never shown again, never written to a log and never part of a backup.
-- **A downloaded model:** in the browser extension's own storage. Removing it in Settings, or removing the extension, deletes it.
+- **Dossier's own browser window:** cookies, sign-ins and history of the job sites opened there, in `data/browser`. It's apart from your everyday browser, and “Delete everything” removes it.
+- **A downloaded model:** in the storage of Dossier's own window or of the extension. Removing it in Settings, or removing the extension, deletes it.
 
 Settings has a backup, and a button that deletes everything.
 
@@ -22,6 +23,10 @@ Settings has a backup, and a button that deletes everything.
 | A request for the model file | Hugging Face | Only when you press Download |
 
 AI that runs on your computer (Chrome's, the downloaded model, Ollama) sends nothing out.
+
+## Dossier's own window
+
+It is the Chrome or Edge on your computer, so that browser's own maker may receive what it always does, such as update checks. Dossier turns its sync off.
 
 ## The browser extension
 

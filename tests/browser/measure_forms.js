@@ -76,7 +76,7 @@ async function fill() {
     const target = path.join(folder, `${form.id}.filled`);
     if (fs.existsSync(target) && !only) return;
     const port = await freePort(), data = fs.mkdtempSync(path.join(os.tmpdir(), "dossier-data-"));
-    const python = spawn(process.env.PYTHON || "python", [path.join(ROOT, "dossier.py"), "--port", String(port), "--data", data, "--no-browser"], { cwd: ROOT, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+    const python = spawn(process.env.PYTHON || "python", [path.join(ROOT, "dossier.py"), "--port", String(port), "--data", data, "--no-browser"], { cwd: ROOT, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", DOSSIER_BROWSER: "none" } });
     const api = async (method, url, body) => {
       const res = await fetch(`http://127.0.0.1:${port}${url}`, { method, headers: { "X-Dossier": "1", "Content-Type": "application/json" }, body: body && JSON.stringify(body) }), out = await res.json();
       if (!res.ok) throw new Error(`${url}: ${out.error}`);

@@ -122,6 +122,7 @@ class App:
         self.logos = logos.Logos(store) if logos else None
         store.logos = bool(self.logos)
         self.rescoring = None  # the running thread, if any
+        self.browser = None  # the app's own browser, see browser.py. dossier.py sets it
         self.practice, self.trial, self.watch, self.asked = "", None, newcomer.Watch(), time.time()
         if store.get("profile") is None:
             seed = store.folder / "seed.json"
@@ -352,6 +353,8 @@ class App:
         s = self.store
         if path == "/api/apply" or path.startswith("/api/apply/"):
             return applyqueue.api(self, method, path, body)
+        if path.startswith("/api/browser/") and self.browser:
+            return self.browser.api(method, path, body)
         if (method, path) == ("PUT", "/api/ai/key"):
             return ai.save_key(self, body)
         if path.startswith("/api/ai/"):
@@ -430,6 +433,8 @@ class App:
             (s.folder / "seed.json").unlink(missing_ok=True)
             s.put("profile", clean_profile({}))
             s.put("token", secrets.token_urlsafe(18))
+            if self.browser:
+                threading.Timer(0.5, self.browser.renew).start()  # after this reply, because the page may be open in there
             return {}
         m = re.fullmatch(r"/api/jobs/(\d+)(?:/(\w+))?", path)
         if m:
@@ -474,10 +479,10 @@ class App:
         return {"id": found[0]["id"], "new": False}
 
     # ----- routes for the browser extension -----
-    def ext(self, method, path, body):
+    def ext(self, method, path, body, own=False):
         s = self.store
         if path.startswith("/api/ext/apply/"):
-            return applyqueue.ext(self, method, path, body)
+            return applyqueue.ext(self, method, path, body, own)
         if path.startswith("/api/ext/ai/"):
             return ai.api(self, method, path.removeprefix("/api/ext/ai/"), body)
         if path == "/api/ext/profile" and method in ("GET", "PUT"):  # the CV page of the extension
@@ -604,8 +609,11 @@ def make_handler(app):
                 if size > 60_000_000:
                     raise Problem("Too much data at once", 413)
                 raw = self.rfile.read(size) if size else b""
+                own = False
                 if path.startswith("/api/ext/"):
-                    if not hmac.compare_digest(self.headers.get("X-Dossier-Token", "").encode(), app.store.get("token").encode()):
+                    token = self.headers.get("X-Dossier-Token", "").encode()
+                    own = bool(app.browser) and hmac.compare_digest(token, app.browser.token.encode())
+                    if not own and not hmac.compare_digest(token, app.store.get("token").encode()):
                         raise Problem("Wrong pairing code. Copy it again from Dossier, Settings", 401)
                 else:
                     # Other websites can't send this header without permission, which is never given.
@@ -615,7 +623,7 @@ def make_handler(app):
                 body = json.loads(raw) if raw else {}
                 if not isinstance(body, dict):
                     raise Problem("Bad request")
-                self.reply(200, app.ext(method, path, body) if path.startswith("/api/ext/") else app.api(method, path, query, body))
+                self.reply(200, app.ext(method, path, body, own) if path.startswith("/api/ext/") else app.api(method, path, query, body))
             except (Problem, applyqueue.Refused) as e:
                 self.reply(e.code, {"error": str(e)})
             except (json.JSONDecodeError, UnicodeDecodeError, ValueError):

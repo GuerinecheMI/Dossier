@@ -34,7 +34,7 @@ const CODE = "a-long-made-up-code-123";
     res.end(await out.text());
   });
   const port = await freePort(), data = fs.mkdtempSync(path.join(os.tmpdir(), "dossier-data-"));
-  const full = !!process.env.FULL, python = full ? null : spawn(process.env.PYTHON || "python", [path.join(ROOT, "dossier.py"), "--port", String(port), "--data", data, "--no-browser"], { cwd: ROOT, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+  const full = !!process.env.FULL, python = full ? null : spawn(process.env.PYTHON || "python", [path.join(ROOT, "dossier.py"), "--port", String(port), "--data", data, "--no-browser"], { cwd: ROOT, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", DOSSIER_BROWSER: "none" } });
   let base = `http://127.0.0.1:${port}`;
   let api = async (method, url, body) => (await fetch(base + url, { method, headers: { "X-Dossier": "1", "Content-Type": "application/json" }, body: body && JSON.stringify(body) })).json();
   const gone = new Promise((done) => (python ? python.once("exit", done) : done()));

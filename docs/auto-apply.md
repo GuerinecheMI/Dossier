@@ -13,6 +13,7 @@ pops up in Dossier. Open questions such as “Why us?” can be drafted by an AI
 - `others`: also apply on sites other than Greenhouse, Lever and Ashby. Works only when the person also allowed the extension to use all sites, in its popup.
 - `daily`: most submissions per local calendar day. `applied`, `submitting` and `unsure` all count.
 
+- `browser`: `own` (the default) or `mine`. Which browser is given work, see [own-browser.md](own-browser.md). Where the app's own browser doesn't exist or can't start, the extension gets it.
 - `mode`: `check` (the default) or `send`. See “Two ways to apply”.
 
 ## Two ways to apply

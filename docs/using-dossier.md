@@ -6,11 +6,11 @@ Everything the interface and the extension do, step by step. To install it, see 
 
 Double-click `setup.bat` once. It adds a Dossier icon to your desktop, makes Dossier start with Windows, and opens it. It needs Python 3.9 or newer, and tells you where to get it if it's missing. The first time, Dossier asks for your GitHub page, your LinkedIn PDF or an old resume, and fills in the rest from that.
 
-From then on Dossier runs in the background at `http://127.0.0.1:8765` and looks for new jobs every 12 hours. The desktop icon opens it. To stop it, use Stop Dossier in Settings. To undo the setup, double-click `remove-setup.bat`. After changing the code, run `setup.bat` again to restart it with the new version.
+From then on Dossier runs in the background at `http://127.0.0.1:8765` and looks for new jobs every 12 hours. The desktop icon opens it, in a Chrome or Edge window of its own that is apart from your everyday tabs. To stop it, use Stop Dossier in Settings. To undo the setup, double-click `remove-setup.bat`. After changing the code, run `setup.bat` again to restart it with the new version.
 
 To run it only when you want, use `run.bat` instead and close the black window to stop it.
 
-On Linux or Mac, run `./run.sh`. If the port is busy, run `python dossier.py --port 8770` (the browser extension only works on 8765).
+On Linux or Mac, run `./run.sh`. If the port is busy, run `python dossier.py --port 8770` (the extension in your own browser only works on 8765).
 
 ## Use it
 
@@ -24,7 +24,7 @@ To see Dossier the way a new user does, open Settings and press **Open a practic
 2. **Find new jobs:** happens by itself every 12 hours, or press the button. It reads the job sites and career pages listed in Where to look.
 3. **Jobs:** press Shortlist or Skip. The arrow keys move, `a` shortlists, `s` skips, `z` undoes and `x` selects several. Press `?` for all shortcuts and Ctrl+K to find anything.
 4. **Shortlist:** the letter is already written. Read it in the Letter tab, edit it, then press Approve.
-5. **Ready to send:** with auto-apply on, it's sent for you. Otherwise open the job page, fill in the form with the extension, attach your CV, check it and submit.
+5. **Ready to send:** with auto-apply on, it's sent for you. Otherwise open the job page, fill in the form, attach your CV, check it and submit.
 6. Press **Mark as applied** to track it.
 
 To get a PDF, open the CV or letter, press Ctrl+P and choose Save as PDF.
@@ -43,14 +43,14 @@ The CV appears next to what was found. Untick what isn't right, then save. Nothi
 
 There are two ways to apply, and you switch between them when you press Start applying:
 
-- **I check and submit** opens each form in your browser, filled in. Dossier marks what it guessed and what's missing. You press submit, then Next form. It works on most sites with a form.
+- **I check and submit** opens each form in a tab, filled in. Dossier marks what it guessed and what's missing. You press submit, then Next form. It works on most sites with a form.
 - **Send in the background** fills in and submits the forms by itself, and asks you only when it has to.
 
-Auto-apply opens the application form in a background tab of your browser, fills it from your profile and saved answers, attaches the resume made for that job and presses submit. It's off until you turn it on.
+Auto-apply opens the application form in a tab of its own, fills it from your profile and saved answers, attaches the resume made for that job and presses submit. It's off until you turn it on.
 
-- **It needs** the browser extension below, paired with Dossier, and your browser open.
-- **In the background it works with** Greenhouse, Lever, Ashby and Workable forms. For jobs from a job board, Dossier looks for the company's own form there. Turn on “Other sites too” and press Work on other job sites too in the extension, and it also follows the Apply link on other sites and fills in the form it finds. LinkedIn, Indeed and similar sites are never opened.
-- **Some job boards let only a person through**, with a free account or a check for robots. Dossier opens the listing in your browser. Sign in or press Apply there, and it fills in the form as soon as the form opens.
+- **It works in its own window.** Dossier opens a Chrome or Edge window by itself, minimized, when there is something to send, and closes it when it's done. You don't install anything for that. If a job site wants an account, sign in there once, in that window. To use your everyday browser instead, choose **My browser** in Settings. That needs the extension below, and your browser open.
+- **In the background it works with** Greenhouse, Lever, Ashby and Workable forms. For jobs from a job board, Dossier looks for the company's own form there. Turn on “Other sites too” (with My browser, also press Work on other job sites too in the extension), and it also follows the Apply link on other sites and fills in the form it finds. LinkedIn, Indeed and similar sites are never opened.
+- **Some job boards let only a person through**, with a free account or a check for robots. Dossier opens the listing in a tab. Sign in or press Apply there, and it fills in the form as soon as the form opens.
 - **Forms keep asking the same things.** Say once in Profile, under “What forms keep asking”, where you may work, what pay you accept and when you can start. On forms you check yourself, Dossier fills those in and marks them in yellow.
 - **When it needs you**, for a CAPTCHA, a sign-in or an emailed code, it fills in what it can, keeps the tab open and sends a notification. Finish there, and Dossier marks the job as sent.
 - **What it sends:** the jobs you approved. You can also let it pick jobs above a score you choose. There's a daily limit, 10 unless you change it.
@@ -61,6 +61,8 @@ Auto-apply opens the application form in a background tab of your browser, fills
 So far it has only been tested on sample forms, so watch the first few real ones.
 
 ## Browser extension
+
+The app fills in forms without it. Use it if you want that to happen in your everyday browser, or to save jobs from any page.
 
 1. Open `chrome://extensions` (or `edge://extensions`) and turn on Developer mode.
 2. Press Load unpacked and choose the `extension` folder.
