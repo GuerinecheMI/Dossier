@@ -5,6 +5,7 @@ python dossier.py --replace  the same, but stop one that is already running firs
 python dossier.py --stop     stop it
 """
 import argparse
+import faulthandler
 import http.client
 import json
 import os
@@ -92,6 +93,20 @@ def show(port, address):
         webbrowser.open(address)
 
 
+def keep_log(folder):
+    """Without a window, messages go to a file. It holds the last runs too, so that it can tell why one of them ended."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "dossier.log"
+    try:
+        if path.stat().st_size > 500_000:
+            path.replace(folder / "dossier.old.log")
+    except OSError:  # there is none yet, or another Dossier has it open
+        pass
+    log = open(path, "a", encoding="utf-8", buffering=1)
+    log.write(f"\n{time.strftime('%Y-%m-%d %H:%M:%S')}, process {os.getpid()}\n")
+    return log
+
+
 def main():
     parser = argparse.ArgumentParser(description="Dossier: a job application desk that runs on your own computer")
     parser.add_argument("--port", type=int, default=8765)
@@ -106,8 +121,8 @@ def main():
         return
 
     if sys.stdout is None:  # started without a window, so messages go to a file
-        Path(args.data).mkdir(parents=True, exist_ok=True)
-        sys.stdout = sys.stderr = open(Path(args.data) / "dossier.log", "w", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = keep_log(Path(args.data))
+        faulthandler.enable(sys.stderr)  # writes down a crash that Python itself can't report
     address = f"http://127.0.0.1:{args.port}"
     if running(args.port):
         print(f"Dossier is already running at {address}")
@@ -127,6 +142,7 @@ def main():
         threading.Thread(target=show, args=(args.port, address), daemon=True).start()  # it asks this server, which starts below
     try:
         server.serve_forever()
+        print(time.strftime("%Y-%m-%d %H:%M:%S"), "Dossier was asked to stop")
     except KeyboardInterrupt:
         pass
     finally:

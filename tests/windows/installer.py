@@ -51,19 +51,28 @@ def until(check, what, limit=60):
         if check():
             return print("ok:", what, flush=True)
         time.sleep(0.5)
+    sys.exit(f"Never happened: {what}. {state()}")
+
+
+def state():
+    """What the log says, and which programs there are."""
     log = DATA / "dossier.log"
-    sys.exit(f"Never happened: {what}. {log.read_text(encoding='utf-8', errors='replace')[-3000:] if log.exists() else 'There is no log'}")
+    return "\n".join(("The log:", log.read_text(encoding="utf-8", errors="replace")[-6000:] if log.exists() else "There is none",
+                      "On the port:", powershell("Get-NetTCPConnection -LocalPort 8765 | Format-Table State, LocalAddress, OwningProcess | Out-String"),
+                      "Running:", powershell("Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | Format-List ProcessId, ParentProcessId, CreationDate, CommandLine | Out-String"),
+                      "Crashes:", powershell("Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error','Windows Error Reporting'} -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message | Out-String")))
 
 
 def check(true, what):
     if not true:
-        sys.exit(f"Wrong: {what}")
+        sys.exit(f"Wrong: {what}. {state()}")
     print("ok:", what, flush=True)
 
 
 def owner():
     """The process that answers on Dossier's port, and its program."""
     pid = powershell("(Get-NetTCPConnection -LocalPort 8765 -State Listen).OwningProcess")
+    print("   on the port:", pid.split(), flush=True)
     return pid, powershell(f"(Get-Process -Id {pid}).Path")
 
 
