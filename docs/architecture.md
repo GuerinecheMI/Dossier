@@ -44,6 +44,7 @@ flowchart LR
 | `app/desk.py` | What the interface needs: today, applications, bulk moves and undo |
 | `app/db.py`, `app/server.py` | Storage, backup and restore. The local web server, its routes and access checks |
 | `static/` | The interface. See [interface.md](interface.md) |
+| `app/companion.py`, `extension/linkedin.js`, `extension/companion.*` | The LinkedIn side panel. See [companion.md](companion.md) |
 | `extension/background.js` | Runs auto-apply |
 | `extension/form.js`, `extension/page.js`, `extension/bar.js` | Read and fill a form, fill by hand, and the bar on a form you check |
 | `extension/link.js` | How the extension reaches the program: on this computer, or inside itself |

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta name="color-scheme" content="light dark">
+<meta charset="utf-8">
+<title>Dossier companion</title>
+<link rel="stylesheet" href="popup.css">
+<link rel="stylesheet" href="companion.css">
+<body>
+<header><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><path d="M4 7.500C4 6.120 5.120 5 6.500 5H12.300C13.100 5 13.850 5.380 14.320 6.020L16.500 9H18.500C23.750 9 28 13.250 28 18.500S23.750 28 18.500 28H6.500C5.120 28 4 26.880 4 25.500Z"/><path class="slot" d="M10.500 15H18.500A3.500 3.500 0 0 1 18.500 22H10.500Z"/></svg><h1>LinkedIn companion</h1></header>
+
+<section id="pair" hidden>
+  <p>Pair the extension with Dossier first: press the Dossier icon in the toolbar and enter the code from Settings.</p>
+  <button id="paired">I've paired it</button>
+</section>
+
+<section id="off" hidden>
+  <h2>Before you turn it on</h2>
+  <p>While this panel is open, Dossier reads the LinkedIn jobs and posts on your screen and rates them against your profile. It doesn't click, scroll or send anything.</p>
+  <p class="warn"><strong>LinkedIn doesn't allow extensions that copy from its pages.</strong> It can restrict or close an account for using one, and reading only what you look at doesn't make it allowed.</p>
+  <label class="check"><input type="checkbox" id="agree"> I accept that risk for my account</label>
+  <button id="on" class="main" disabled>Turn on</button>
+</section>
+
+<div id="app" hidden>
+  <p id="watch" role="status"></p>
+  <article id="job" hidden>
+    <div class="head"><span id="score"></span><div><h2 id="title"></h2><p id="where"></p></div></div>
+    <p id="why"></p>
+    <ul id="reasons"></ul>
+    <button id="keep">Keep this job</button>
+    <div id="team" hidden>
+      <h3>Who is hiring</h3>
+      <ul id="people"></ul>
+      <p id="noteam" hidden>The post names nobody.</p>
+      <button id="search">Search LinkedIn for their recruiters</button>
+    </div>
+    <div id="draft" hidden>
+      <h3 id="to"></h3>
+      <p id="already" class="warn" hidden></p>
+      <div id="kinds" role="group" aria-label="Which message"><button data-kind="note">Connection note</button><button data-kind="message">Message</button></div>
+      <input id="subject" aria-label="Subject" hidden>
+      <textarea id="words" rows="8" aria-label="Your message"></textarea>
+      <p id="count"></p>
+      <button id="go" class="main"></button>
+      <button id="done">I sent it</button>
+    </div>
+  </article>
+  <section id="found" hidden><h3>Seen this time</h3><ul id="seen"></ul></section>
+  <section id="rules">
+    <label for="liked">Keep jobs that score at least</label>
+    <input id="liked" type="number" min="30" max="100" step="5">
+    <button id="stop">Turn the companion off</button>
+  </section>
+</div>
+<p id="msg" role="status"></p>
+
+<script src="link.js"></script>
+<script src="ai/engine.js"></script>
+<script src="linkedin.js"></script>
+<script src="companion.js"></script>
+</body>
+</html>

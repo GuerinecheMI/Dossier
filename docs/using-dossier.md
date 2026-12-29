@@ -68,6 +68,8 @@ The app fills in forms without it. Use it if you want that to happen in your eve
 
 **Fill this form** is for applying by hand. It fills empty fields only and never submits, ticks a consent box, fills a password or attaches a file. Questions it can't answer show up in Saved answers. Answer one once and it's filled in next time.
 
+**Open the LinkedIn companion** opens a panel beside the page that rates the jobs you browse there and drafts messages to the people hiring. Read [what it does and its risk](companion.md) first.
+
 **Save this job** adds the job you're looking at to your Shortlist. Use it on LinkedIn, Indeed or any other job page.
 
 ## Your data

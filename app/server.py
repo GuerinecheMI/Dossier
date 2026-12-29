@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import ai, apply, applyqueue, companies, core, desk, docx, facts, finder, launch, newcomer, pdf, resume, skills, sources, trail
+from . import ai, apply, applyqueue, companies, companion, core, desk, docx, facts, finder, launch, newcomer, pdf, resume, skills, sources, trail
 from .db import FOLDERS, SENT, now
 
 try:
@@ -504,6 +504,8 @@ class App:
             return applyqueue.ext(self, method, path, body, own)
         if path.startswith("/api/ext/ai/"):
             return ai.api(self, method, path.removeprefix("/api/ext/ai/"), body)
+        if path.startswith("/api/ext/companion/"):
+            return companion.api(self, method, path.removeprefix("/api/ext/companion/"), body)
         if path == "/api/ext/profile" and method in ("GET", "PUT"):  # the CV page of the extension
             if method == "PUT":
                 if not isinstance(body.get("full_name"), str) or not isinstance(body.get("preferences"), dict):

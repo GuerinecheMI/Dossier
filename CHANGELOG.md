@@ -1,5 +1,9 @@
 # Changelog
 
+## Not released yet
+
+- A LinkedIn companion in the extension: a side panel that rates the jobs on your screen, keeps the good ones with the people hiring for them, and drafts a connection note, message or email that you send yourself. LinkedIn doesn't allow extensions that read its pages, so it is off until you accept that. It hasn't been tried on the real LinkedIn yet.
+
 ## 0.3 beta, 29 December 2026
 
 - Dossier finds companies by itself. A database of careers pages updates itself on GitHub every day, your copy downloads it once a day and reads the pages that suit you, and it learns more from your own searches. The list of companies kept by hand is gone.
