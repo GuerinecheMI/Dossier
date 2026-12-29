@@ -14,14 +14,38 @@
   };
   const bare = (s) => clean(s).replace(/\s*[*✱]+/g, "").replace(/\s*\(required\)\s*$/i, "").replace(/([^\s,.:]) Required$/, "$1").trim();
   const norm = (s) => bare(s).toLowerCase();
-  const all = (sel, root = document) => [...root.querySelectorAll(sel)];
-  const byIds = (ids) => clean((ids || "").split(/\s+/).map((i) => text(i && document.getElementById(i))).join(" "));
+
+  // ---------- parts of a page that are closed off from the rest ----------
+  // Sites such as SmartRecruiters build their forms from components with a shadow root, where a plain search finds nothing.
+  // These helpers look inside the open ones. On an ordinary page they do what querySelectorAll, parentElement and closest do.
+  let inside = null; // the shadow roots of the page, looked up once for each call from outside
+  function shadows() {
+    if (inside) return inside;
+    inside = [];
+    const look = (root) => { for (const el of root.querySelectorAll("*")) if (el.shadowRoot && !el.dossier) { inside.push(el.shadowRoot); look(el.shadowRoot); } };
+    look(document);
+    return inside;
+  }
+  const rootOf = (el) => { const r = el.getRootNode(); return r.host ? r : document; };
+  const up = (el) => el.parentElement || rootOf(el).host || null;
+  const holds = (root, el) => { for (let n = el; n; n = rootOf(n).host) if (root.contains(n)) return true; return false; };
+  const all = (sel, root = document) => [root, ...shadows().filter((s) => s !== root && holds(root, s.host))].flatMap((r) => [...r.querySelectorAll(sel)]);
+  const closest = (el, sel) => { for (let n = el; n; n = rootOf(n).host) { const hit = n.closest(sel); if (hit) return hit; } return null; };
+  const get = (el, id) => (id ? rootOf(el).getElementById(id) || document.getElementById(id) : null);
+  // The order a person reads two elements in, also when they are in different components.
+  function order(a, b) {
+    const path = (el) => { const out = [el]; while (rootOf(out[0]).host) out.unshift(rootOf(out[0]).host); return out; };
+    const x = path(a), y = path(b);
+    for (let i = 0; i < x.length && i < y.length; i++) if (x[i] !== y[i]) return x[i].compareDocumentPosition(y[i]) & 4 ? -1 : 1;
+    return x.length - y.length;
+  }
+  const byIds = (el, ids) => clean((ids || "").split(/\s+/).map((i) => text(get(el, i))).join(" "));
 
   // ---------- what a person can see ----------
   // Anything a person can't see is treated as a trap: it is never filled and never reported.
   function shown(el) {
     if (!el || !el.isConnected) return false;
-    for (let n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    for (let n = el; n && n !== document.body && n !== document.documentElement; n = up(n)) {
       const s = getComputedStyle(n);
       if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) === 0) return false;
       if (n.getAttribute("aria-hidden") === "true") return false;
@@ -37,12 +61,24 @@
   // Radios, checkboxes and file inputs are often hidden behind a styled label or button.
   const present = (el) => {
     if (el.getAttribute("aria-hidden") === "true") return false;
-    if (el.type === "file") return shown(el.parentElement);
+    if (el.type === "file") { // also behind a box to drop a file on, which says what it is for
+      if (shown(up(el))) return true;
+      for (let n = up(el), i = 0; n && n !== document.body && i < 4; n = up(n), i++) if (shown(n)) return /r[eé]sum[eé]|\bcv\b|cover letter|upload|drop|drag|browse|attach/i.test(text(n).slice(0, 300));
+      return false;
+    }
+    if (el.tagName === "SELECT" && dressed(el)) return shown(dressed(el));
     if (el.type === "radio" || el.type === "checkbox") return shown(el) || shown(el.labels && el.labels[0]);
     return shown(el);
   };
-  const ignored = (el) => !!el.closest(
-    "[class*=cookie i], [id*=cookie i], .cc-window, [class*=autofill i], .iti__dropdown-content, .iti__country-container, nav, header [role=search]");
+  // Libraries that hide the page's own list and draw another in its place. The list itself is what gets sent, so that one is filled in.
+  const DRESS = ".select2-container, .chosen-container, .choices, .nice-select, .selectize-control, .ts-wrapper, .bootstrap-select";
+  function dressed(el) {
+    if (el.tagName !== "SELECT" || shown(el)) return null;
+    return el.closest(".choices, .bootstrap-select") || (el.nextElementSibling?.matches(DRESS) ? el.nextElementSibling : null);
+  }
+  const ROBOTS = /(for|by) (ro)?bots only|only (for )?(ro)?bots|leave (this|it)( field| box)? (blank|empty)\W*$|do not (enter|fill)[^.]{0,40}\bhuman/i; // a trap that says so
+  const ignored = (el) => (el.tagName !== "SELECT" && !!closest(el, DRESS)) || !!closest(el,
+    "[data-automation-id=beecatcher], [class*=cookie i], [id*=cookie i], .cc-window, [class*=autofill i], .iti__dropdown-content, .iti__country-container, nav, header [role=search]");
 
   // ---------- labels ----------
   const HEADING = ".application-label, legend, [class*=question-title], .upload-label, [class*=ItemLabel], label";
@@ -52,12 +88,12 @@
   // The nearest heading above a control or group that isn't one of its own option labels.
   function headingFor(start, members) {
     let node = start;
-    for (let depth = 0; node && node !== document.body && depth < 6; depth++, node = node.parentElement) {
+    for (let depth = 0; node && node !== document.body && depth < 6; depth++, node = up(node)) {
       const others = all(CONTROL, node).filter((c) => !members.includes(c) && c.getAttribute("aria-hidden") !== "true" && shown(c));
       if (others.length) break;
       const named = node.getAttribute("aria-labelledby");
       if (named && /^(group|radiogroup)$/.test(node.getAttribute("role") || "")) {
-        const el = document.getElementById(named.split(/\s+/)[0]);
+        const el = get(node, named.split(/\s+/)[0]);
         if (el) return el;
       }
       const found = all(HEADING, node).find((h) => !h.querySelector(CONTROL) && !members.some((m) => m.labels && [...m.labels].includes(h)) && text(h) && !GENERIC.test(text(h)));
@@ -74,15 +110,17 @@
       if (value && text(value)) return { text: text(value), node: value };
     }
     if (el.type === "file") { // Workable names the field first and its button after that
-      const name = (el.getAttribute("aria-labelledby") || "").split(/\s+/).map((i) => i && document.getElementById(i)).find((n) => n && text(n) && !GENERIC.test(text(n)));
+      const name = (el.getAttribute("aria-labelledby") || "").split(/\s+/).map((i) => get(el, i)).find((n) => n && text(n) && !GENERIC.test(text(n)));
       if (name) return { text: text(name), node: name.parentElement && !name.parentElement.querySelector(CONTROL) ? name.parentElement : name };
     }
     const source = el.type === "file" ? el.closest("[role=group][aria-labelledby]") : el;
-    const named = byIds(source?.getAttribute("aria-labelledby"));
-    if (named) return { text: named, node: document.getElementById(source.getAttribute("aria-labelledby").split(/\s+/)[0]) };
+    const named = source && byIds(source, source.getAttribute("aria-labelledby"));
+    if (named) return { text: named, node: get(source, source.getAttribute("aria-labelledby").split(/\s+/)[0]) };
     if (own && el.type === "file" && !own.contains(el) && text(own) && !GENERIC.test(text(own))) return { text: text(own), node: own };
-    const head = headingFor(el.parentElement, [el]);
+    const head = headingFor(up(el), [el]);
     if (head) return { text: text(head), node: head };
+    const host = rootOf(el).host, said = host && clean(host.getAttribute("label") || host.getAttribute("aria-label") || (host.id && text(rootOf(host).querySelector(`label[for="${CSS.escape(host.id)}"]`))));
+    if (said) return { text: said, node: host };
     return { text: clean(el.getAttribute("aria-label") || el.placeholder || (el.name || el.id || "").replace(/[_\-[\]]+/g, " ")), node: null };
   }
 
@@ -120,7 +158,7 @@
   function optionText(b) {
     if (text(b)) return text(b);
     const group = (b.closest("[role=radiogroup]")?.getAttribute("aria-labelledby") || "").split(/\s+/);
-    return byIds((b.getAttribute("aria-labelledby") || "").split(/\s+/).filter((i) => !group.includes(i)).join(" ")) || clean(b.getAttribute("aria-label"));
+    return byIds(b, (b.getAttribute("aria-labelledby") || "").split(/\s+/).filter((i) => !group.includes(i)).join(" ")) || clean(b.getAttribute("aria-label"));
   }
 
   // ---------- finding the fields ----------
@@ -129,12 +167,31 @@
   const isCombo = (el) => el.getAttribute("role") === "combobox" || el.getAttribute("aria-autocomplete") === "list" ||
     el.getAttribute("aria-haspopup") === "listbox" || el.matches(".location-input, #location-input");
 
+  // One date in two or three boxes. Each is only called "Month" or "Year", so it needs the name of the date before it.
+  const PARTS = [["month", /^(month|mm|mois|monat)$/i], ["day", /^(day|dd|jour|tag)$/i], ["year", /^(year|yyyy|ann[ée]e|jahr)$/i]];
+  function datePart(el, label) {
+    const own = PARTS.some(([, re]) => re.test(bare(label)));
+    if (!own && /month|year|\bday\b/i.test(label)) return "";
+    const words = own ? [label] : [el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.tagName === "SELECT" && !el.options[0]?.value ? clean(el.options[0]?.textContent) : ""];
+    const part = PARTS.find(([, re]) => words.some((w) => w && re.test(bare(w))))?.[0];
+    if (!part) return "";
+    for (let node = up(el), i = 0; node && node !== document.body && i < 6; node = up(node), i++) {
+      const members = all(CONTROL, node).filter((c) => c.getAttribute("aria-hidden") !== "true" && shown(c));
+      if (members.length > 3) return "";
+      const head = members.length > 1 || own ? headingFor(node, members) : null, name = head ? bare(text(head)) : "";
+      if (name && !PARTS.some(([, re]) => re.test(name))) return `${name} ${part}`;
+    }
+    return "";
+  }
+  // How a text box wants its date, such as DD/MM/YYYY.
+  const layoutOf = (el) => (`${el.placeholder || ""} ${el.getAttribute("aria-label") || ""} ${el.title || ""}`.match(/\b(?:dd|mm|tt|jj|yyyy)(?:[-/. ](?:dd|mm|yyyy|yy|jjjj|aaaa)){1,2}\b/i) || [""])[0];
+
   function yesNoGroups() {
     const groups = [];
     for (const btn of all("button, [role=radio]")) {
       if (!/^yes$/i.test(text(btn)) || ignored(btn) || !shown(btn)) continue;
-      const box = btn.parentElement;
-      const buttons = all(":scope > button, :scope > [role=radio]", box);
+      const box = up(btn);
+      const buttons = [...(btn.parentElement || rootOf(btn)).children].filter((b) => b.matches("button, [role=radio]"));
       if (buttons.length === 2 && /^no$/i.test(text(buttons[1]))) groups.push({ box, buttons });
     }
     for (const box of all("[role=radiogroup]")) {
@@ -153,19 +210,19 @@
       found.set(id, entry);
       fields.push({ id, type: spec.type, label: spec.label.slice(0, 20000), // Dossier shortens it and keeps a mark of the rest
         required: !!spec.required, multiple: !!spec.multiple,
-        options: (spec.options || []).slice(0, 5000), accept: spec.accept || "", ...(spec.hint && spec.hint !== "off" && spec.hint !== "on" ? { hint: spec.hint } : {}) });
+        options: (spec.options || []).slice(0, 5000), accept: spec.accept || "", ...(spec.layout ? { format: spec.layout } : {}), ...(spec.hint && spec.hint !== "off" && spec.hint !== "on" ? { hint: spec.hint } : {}) });
     };
     const groups = yesNoGroups();
     for (const g of groups) all("input", g.box).forEach((i) => taken.add(i));
 
     const controls = all("input, select, textarea, button[aria-haspopup=listbox], [role=combobox]:not(input)");
-    const items = [...controls, ...groups.map((g) => g.box)].sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
+    const items = [...controls, ...groups.map((g) => g.box)].sort(order);
     for (const el of items) {
       const group = groups.find((g) => g.box === el);
       if (group) {
         if (ignored(el)) continue;
-        const own = document.getElementById((el.getAttribute("aria-labelledby") || "").split(/\s+/)[0]);
-        const head = own && text(own) ? own : headingFor(el.parentElement, all("input", el));
+        const own = get(el, (el.getAttribute("aria-labelledby") || "").split(/\s+/)[0]);
+        const head = own && text(own) ? own : headingFor(up(el), all("input", el));
         const hidden = el.querySelector("input");
         add((hidden && hidden.name) || text(head), { type: "radio", label: bare(text(head)), options: group.buttons.map(optionText),
           required: starred(head) || el.getAttribute("aria-required") === "true" || group.buttons.some((b) => b.getAttribute("aria-required") === "true") }, { type: "buttons", els: [el], buttons: group.buttons });
@@ -184,10 +241,11 @@
         members = members.filter((m) => !m.disabled && present(m) && !taken.has(m));
         members.forEach((m) => used.add(m));
         const required = members.some((m) => m.required || m.getAttribute("aria-required") === "true");
-        const lca = members.reduce((a, m) => { while (a && !a.contains(m)) a = a.parentElement; return a; }, el.parentElement);
+        const lca = members.reduce((a, m) => { while (a && !holds(a, m)) a = up(a); return a; }, up(el));
+        if (!lca) continue;
         if (type === "checkbox" && members.length === 1) {
           const label = optionLabel(el) || labelOf(el).text;
-          const head = headingFor(el.parentElement, members);
+          const head = headingFor(up(el), members);
           add(el.name || el.id || label, { type: "checkbox", label: bare(boxLabel(el, label)), required: required || starred(el.labels && el.labels[0]) || starred(head) },
             { type: "checkbox", els: [el] });
           continue;
@@ -201,6 +259,8 @@
       }
 
       const l = labelOf(el);
+      if (ROBOTS.test(l.text)) continue;
+      l.text = datePart(el, l.text) || l.text;
       let required = el.required || el.getAttribute("aria-required") === "true" || starred(l.node);
       const key = el.name || el.id || l.text;
       if (type === "file") {
@@ -213,25 +273,25 @@
         const multi = !!el.closest("[class*=is-multi]");
         add(key, { type: "combobox", label: bare(l.text), required, multiple: multi }, { type: "combobox", els: [el], label: l.node });
       } else {
-        const kind = ["email", "tel", "url", "number", "date", "textarea"].includes(type) ? type : "text";
-        add(key, { type: kind, label: bare(l.text), required, hint: (el.autocomplete || "").toLowerCase().split(/\s+/).pop() }, { type: kind, els: [el] });
+        const kind = ["email", "tel", "url", "number", "date", "month", "textarea"].includes(type) ? type : "text";
+        add(key, { type: kind, label: bare(l.text), required, layout: kind === "text" ? layoutOf(el) : "", hint: (el.autocomplete || "").toLowerCase().split(/\s+/).pop() }, { type: kind, els: [el] });
       }
     }
     return fields;
   }
 
   // ---------- custom dropdowns ----------
-  const comboBox = (el) => el.closest(".select__container, [class*=select-shell], [data-field-path], .application-question, .field-wrapper") || el.parentElement;
+  const comboBox = (el) => el.closest(".select__container, [class*=select-shell], [data-field-path], .application-question, .field-wrapper") || up(el);
   const control = (el) => el.closest("[class*=select__control]") || el;
-  const mouse = (el, types) => types.forEach((t) => el.dispatchEvent(new (t.startsWith("pointer") ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true, button: 0 })));
-  const key = (el, k, type = "keydown") => el.dispatchEvent(new KeyboardEvent(type, { key: k, code: k, bubbles: true, cancelable: true }));
+  const mouse = (el, types) => types.forEach((t) => el.dispatchEvent(new (t.startsWith("pointer") ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true, composed: true, button: 0 })));
+  const key = (el, k, type = "keydown") => el.dispatchEvent(new KeyboardEvent(type, { key: k, code: k, bubbles: true, cancelable: true, composed: true }));
 
+  function changed(el) { for (const what of ["input", "change"]) el.dispatchEvent(new Event(what, { bubbles: true, composed: true })); }
   function setValue(el, value) {
     // Frameworks like React only notice a change made through the native setter.
     const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
+    changed(el);
   }
 
   function openCombo(id, second) {
@@ -244,9 +304,23 @@
     else key(el, "ArrowDown");
     return true;
   }
+  // Lists drawn at the end of the page by common libraries, which don't all say what they are.
+  const LISTED = [".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option", ".el-select-dropdown__item", ".p-dropdown-item", ".p-select-option", ".n-base-select-option",
+    ".MuiAutocomplete-option", ".autocomplete-suggestion", ".tt-suggestion", ".ui-menu-item", ".pac-item"].join(", ");
+  const listOf = (el) => get(el, el.getAttribute("aria-controls") || el.getAttribute("aria-owns") || "");
+  // Where to type for a dropdown that is a button: the search box that came up with its list.
+  function searchBox(el) {
+    if (el.tagName === "INPUT") return el;
+    let at = document.activeElement;
+    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+    const list = listOf(el), open = el.getAttribute("aria-expanded") === "true";
+    if (open && at && at !== el && at.matches("input:not([type]), input[type=text], input[type=search]") && ![...found.values()].some((f) => f.els.includes(at))) return at;
+    return list && all("input:not([type=hidden])", list.parentElement || list).find((i) => shown(i) && /^(text|search)$/.test(i.type)) || null;
+  }
   function typeCombo(id, query) {
-    const el = found.get(id)?.els[0];
-    if (!el || el.tagName !== "INPUT") return false;
+    const combo = found.get(id)?.els[0], el = combo && searchBox(combo);
+    if (combo && !el && combo.getAttribute("aria-expanded") !== "true") mouse(control(combo), ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]);
+    if (!el || el.readOnly) return false;
     el.focus();
     el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     key(el, query.slice(-1)); // Lever searches on keydown, a little later
@@ -255,18 +329,18 @@
     return true;
   }
   function optionEls(el) {
-    const named = document.getElementById(el.getAttribute("aria-controls") || el.getAttribute("aria-owns") || "");
+    const named = listOf(el);
     const box = comboBox(el);
     let list = named || box.querySelector("[role=listbox], [class*=select__menu], .dropdown-results");
     if (!list && el.getAttribute("aria-expanded") === "true") list = all("[role=listbox]").find((l) => shown(l) && !ignored(l));
-    if (!list || !shown(list)) return [];
+    if (!list || !shown(list)) return el.getAttribute("aria-expanded") === "true" ? all(LISTED).filter((o) => shown(o) && text(o)) : [];
     const options = all("[role=option]", list);
     return (options.length ? options : all(":scope > *", list)).filter((o) => shown(o) && text(o) && o.getAttribute("aria-disabled") !== "true");
   }
   function options(id) {
     const el = found.get(id)?.els[0];
     if (!el) return { options: [], loading: false };
-    const loading = all("[class*=loading i]", comboBox(el).parentElement || document.body).some((n) => shown(n) && /loading/i.test(text(n)));
+    const loading = all("[class*=loading i]", up(comboBox(el)) || document.body).some((n) => shown(n) && /loading/i.test(text(n)));
     return { options: optionEls(el).map(text).slice(0, 500), loading };
   }
   function pickOption(id, wanted) {
@@ -321,8 +395,8 @@
       if (!picks.length) return false;
       if (el.multiple) [...el.options].forEach((o) => (o.selected = picks.includes(o)));
       else el.value = picks[0].value;
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-      el.dispatchEvent(new Event("change", { bubbles: true }));
+      changed(el);
+      if (dressed(el)) for (const what of ["chosen:updated", "refreshed.bs.select"]) el.dispatchEvent(new Event(what, { bubbles: true })); // so that what is drawn follows
       return true;
     }
     if (f.type === "combobox" || f.type === "file") return false;
@@ -340,11 +414,10 @@
     const bytes = Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0));
     const dt = new DataTransfer();
     dt.items.add(new File([bytes], file.name, { type: file.type }));
-    f.box = el.closest("[data-field-path], .application-question, [role=group], .field-wrapper, fieldset") || el.parentElement;
+    f.box = el.closest("[data-field-path], .application-question, [role=group], .field-wrapper, fieldset") || up(el);
     f.file = file.name;
     el.files = dt.files;
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
+    changed(el);
     return true;
   }
 
@@ -362,7 +435,7 @@
       else if (f.type === "file") v = el.isConnected && el.files.length ? [el.files[0].name] : [];
       else if (f.type === "combobox") {
         const box = comboBox(el);
-        const chosen = all("[class*=single-value], [class*=singleValue], [class*=multi-value__label], [class*=multiValue] [class*=label]", box);
+        const chosen = all(".ant-select-selection-item, [class*=single-value], [class*=singleValue], [class*=multi-value__label], [class*=multiValue] [class*=label]", box);
         if (chosen.length) v = chosen.map((c) => text(c) || "(chosen)");
         else if (!el.closest("[class*=select__control]")) {
           const hidden = box.querySelector("input[type=hidden][name^=selected]");
@@ -377,13 +450,13 @@
     }
     return out;
   }
-  const fileShown = (name) => all("input[type=file]").some((i) => i.files[0]?.name === name) || (document.body.innerText || "").includes(name);
+  const fileShown = (name) => all("input[type=file]").some((i) => i.files[0]?.name === name) || body().includes(clean(name));
 
   // ---------- for a form that the person checks ----------
   // Marks a field until it's changed: "guess" was filled in but may be wrong, "open" is still theirs to fill in.
   const LOOK = { guess: "3px solid #ffc800", open: "3px dashed #d4380d" };
-  const boxOf = (f) => (f.buttons ? f.els[0] : f.type === "radio" || f.type === "checkboxes" || f.type === "checkbox" ? f.els[0].closest("fieldset, [role=radiogroup], [role=group]") || f.els[0].parentElement
-    : f.type === "combobox" ? control(f.els[0]) : f.type === "file" ? f.els[0].parentElement : f.els[0]);
+  const boxOf = (f) => (f.buttons ? f.els[0] : f.type === "radio" || f.type === "checkboxes" || f.type === "checkbox" ? f.els[0].closest("fieldset, [role=radiogroup], [role=group]") || up(f.els[0])
+    : f.type === "combobox" ? control(f.els[0]) : f.type === "file" ? up(f.els[0]) : f.type === "select" ? dressed(f.els[0]) || f.els[0] : f.els[0]);
   function mark(id, kind) {
     const f = found.get(id), box = f && boxOf(f);
     if (!box) return false;
@@ -417,7 +490,9 @@
   }
 
   const SEND = /^(submit|send)( (my |your |the )?application)?$|^(submit|send|complete|finish) (my |your )?application\b|^bewerbung (absenden|abschicken|senden)$|^(jetzt )?absenden$|^envoyer( (ma|votre) candidature)?$|^enviar( (mi |su )?(candidatura|solicitud))?$/i;
-  const buttonText = (b) => clean(b.tagName === "INPUT" ? b.value : b.innerText || b.textContent);
+  // The words on a component's button are often put in from outside it.
+  const slotted = (b) => clean([...b.querySelectorAll("slot")].flatMap((s) => s.assignedNodes({ flatten: true })).map((n) => n.textContent).join(" "));
+  const buttonText = (b) => clean(b.tagName === "INPUT" ? b.value : b.innerText || b.textContent) || slotted(b);
   const buttons = () => all("button, input[type=submit], [role=button]").filter((b) => !ignored(b) && shown(b));
   function submitButtons() {
     const list = buttons().filter((b) => SEND.test(buttonText(b)));
@@ -433,7 +508,9 @@
   const BROKE = /something went wrong|try again|unexpected|unknown error|server error|network|connection|timed? ?out|temporar/i;
   const CODE = /(security|verification|confirmation) code|enter the (\d[- ]character )?code|code (we )?(sent|emailed) (to )?/i;
   const ERRORS = "[aria-invalid=true], [role=alert], .error, .errors, .error-message, [class*=error-message], [class*=errorMessage], [class*=field-error], [class*=form-error], [id$=-error], [class*=failure]";
-  const body = () => clean(document.body?.innerText).replace(/’/g, "'");
+  const seen = (root) => [...root.children].filter((n) => !/^(STYLE|SCRIPT|TEMPLATE|LINK)$/.test(n.tagName)).map((n) => n.innerText || "").join(" ");
+  const body = () => clean([document.body?.innerText || "", ...shadows().map(seen)].join(" ")).replace(/’/g, "'");
+  const ALREADY = /(?<!\b(?:if|once|when|unless|that|whether) )you(('ve| have)( already)?|( already| previously)) applied (to|for) this|(?<!\b(?:if|once|when|unless|that|whether) )you(('ve| have) already|already) (applied\b|submitted an application)|application (for this (job|position|role) )?already (exists|submitted)/i;
 
   const count = (s, re) => (s.replace(/’/g, "'").match(re) || []).length;
 
@@ -443,7 +520,7 @@
       if (!shown(el) || ignored(el)) continue;
       let message = text(el);
       if (el.getAttribute("aria-invalid") === "true") {
-        const why = byIds(el.getAttribute("aria-errormessage"));
+        const why = byIds(el, el.getAttribute("aria-errormessage"));
         message = `${bare(labelOf(el).text)}: ${why || "not accepted"}`;
       }
       if (/^(submitting|sending|uploading|loading|saving|processing|please wait)\b/i.test(message)) continue;
@@ -463,6 +540,7 @@
       closed: !send.length && (CLOSED.test(page) || /[?&]error=true\b/.test(location.search)),
       login: all("input[type=password]").some(shown) || (!send.length && /sign in to (apply|continue)|log in to (apply|continue)/i.test(page)),
       captcha: captcha(),
+      already: !send.length && ALREADY.test(page),
       submit: send.length,
       disabled: send.length === 1 && off(send[0]),
       next: nextButtons().length,
@@ -483,6 +561,12 @@
   function way() {
     const frame = all("iframe").find((f) => EMBEDDED.test(f.src));
     if (frame) return { url: frame.src };
+    // A form of the site itself in a frame: it opens as well by itself.
+    for (const f of all("iframe")) {
+      let doc = null;
+      try { doc = f.contentDocument; } catch { /* another site's */ }
+      if (doc && shown(f) && /^https:/.test(f.src) && doc.querySelector("input[type=file]") && doc.querySelector("input[type=email], input[name*=email i]")) return { url: f.src };
+    }
     // A site that checks for robots behind its Apply button wants a person to press it.
     const found = clickable().filter((b) => !b.getAttributeNames().some((n) => /sitekey/.test(n)) && APPLY.test(buttonText(b).replace(/[^\p{L}\p{N} ']+/gu, " ").trim()));
     const links = [...new Set(found.filter((b) => b.tagName === "A" && /^https?:/.test(b.href) && b.href.split("#")[0] !== location.href.split("#")[0]).map((b) => b.href))];
@@ -516,7 +600,7 @@
   const times = (list, t) => list.filter((x) => x === t).length;
 
   // Taken just before submit, so that words already on the form don't count as an answer from the site.
-  const baseline = () => ({ done: thanks(body()), failed: count(body(), FAILED), code: CODE.test(body()), errors: errors(), url: location.href });
+  const baseline = () => ({ done: thanks(body()), failed: count(body(), FAILED), code: CODE.test(body()), errors: errors(), already: ALREADY.test(body()), url: location.href });
 
   function outcome(before) {
     const page = body();
@@ -528,6 +612,7 @@
     const fresh = errors().filter((e) => !before.errors.includes(e));
     const s = status(), told = thanks(page);
     if (s.closed) return { result: "closed" };
+    if (!before.already && ALREADY.test(page)) return { result: "error", detail: "The site says you already applied for this job" };
     // Words that were there before submit don't count, not even at a new address.
     const said = told.some((t) => times(told, t) > times(before.done, t));
     if (said && !fresh.length && count(page, FAILED) <= before.failed) return { result: "applied" };
@@ -560,5 +645,7 @@
     return true;
   }
 
-  globalThis.DossierForm = { collect, openCombo, typeCombo, options, pickOption, closeCombo, fill, attach, values, busy, status, baseline, outcome, invalid, submit, next, way, texts, press, about, mark, reveal };
+  // Each call from outside starts with a new look at the page's components.
+  const calls = { collect, openCombo, typeCombo, options, pickOption, closeCombo, fill, attach, values, busy, status, baseline, outcome, invalid, submit, next, way, texts, press, about, mark, reveal };
+  globalThis.DossierForm = Object.fromEntries(Object.entries(calls).map(([name, run]) => [name, (...args) => { inside = null; return run(...args); }]));
 })();

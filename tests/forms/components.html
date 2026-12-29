@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- A made-up form built from components with shadow roots, shaped like SmartRecruiters' and Workday's: two steps drawn without a new
+     page, a submit-type button that isn't the submit button, schools and jobs that repeat, dates in several boxes, a list that a library
+     hides behind its own drawing, a dropdown with its search box inside, and a trap that says it is one. -->
+<meta charset="utf-8">
+<title>Careers at Sample Co</title>
+<style>.hidden-list { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } p { margin: 10px 0; }</style>
+<body>
+<main id="root"></main>
+<script>
+"use strict";
+const [, variant, n, step] = location.pathname.split("/"), root = document.getElementById("root"), title = `Network technician ${n}`;
+const MONTHS = "January February March April May June July August September October November December".split(" ");
+const state = {};
+// A field as a component: its label and its box are both inside.
+customElements.define("x-field", class extends HTMLElement {
+  connectedCallback() {
+    const name = this.getAttribute("name"), type = this.getAttribute("type") || "text", star = this.hasAttribute("required");
+    const list = this.getAttribute("options"), hint = this.getAttribute("placeholder") || "";
+    const box = list ? `<select id="b"><option value="">${hint}</option>${list.split("|").map((o) => `<option>${o}</option>`).join("")}</select>` : `<input id="b" type="${type}" placeholder="${hint}" ${star ? "required" : ""}>`;
+    this.attachShadow({ mode: "open" }).innerHTML = type === "checkbox" ? `<label><input id="b" type="checkbox"> ${this.getAttribute("label")}</label>`
+      : `<style>:host { display: block }</style>${this.hasAttribute("label") ? `<label for="b">${this.getAttribute("label")}${star ? " *" : ""}</label>` : ""}${box}`;
+    const b = this.shadowRoot.getElementById("b");
+    b.addEventListener("change", () => (state[name] = type === "file" ? b.files[0]?.name : type === "checkbox" ? b.checked : b.value));
+  }
+});
+customElements.define("x-button", class extends HTMLElement {
+  connectedCallback() { this.attachShadow({ mode: "open" }).innerHTML = `<button type="${this.getAttribute("type") || "button"}"><slot></slot></button>`; }
+});
+const field = (label, name, more = "") => `<x-field label="${label}" name="${name}" ${more}></x-field>`;
+const date = (label, name) => `<fieldset><legend>${label} *</legend><x-field name="${name}m" placeholder="Month" options="${MONTHS.join("|")}"></x-field><x-field name="${name}y" placeholder="YYYY"></x-field></fieldset>`;
+const work = (i) => `<section>${field("Company", `company${i}`, "required")}${field("Job title", `title${i}`, "required")}${field("Location", `place${i}`)}${date("From", `from${i}`)}${i ? date("To", `to${i}`) : ""}${field("I currently work here", `now${i}`, 'type="checkbox"')}</section>`;
+
+customElements.define("x-form", class extends HTMLElement {
+  connectedCallback() { this.attachShadow({ mode: "open" }); this.first(); }
+  first() {
+    this.shadowRoot.innerHTML = `<h2>My information</h2>${field("First name", "first", "required")}${field("Last name", "last", "required")}${field("Email", "email", 'type="email" required')}
+      <div><button type="submit" aria-label="Country code">+213</button>${field("Phone", "phone", 'type="tel" required')}</div>
+      ${field("Address line 1", "street")}${field("Postal code", "zip")}${field("Enter website. This input is for robots only, do not enter if you're human.", "trap")}
+      <p><label for="lang">Country *</label><select id="lang" class="hidden-list" required><option value=""></option><option>Albania</option><option>Algeria</option></select><span class="select2-container"><span role="combobox" aria-expanded="false" tabindex="0">Choose</span></span></p>
+      <div style="border:1px dashed"><p>Drop your resume here or browse</p><div style="display:none"><x-field label="Resume *" name="cv" type="file"></x-field></div></div>
+      <x-button id="next">Next</x-button>`;
+    this.shadowRoot.getElementById("lang").onchange = (e) => (state.country = e.target.value);
+    this.shadowRoot.getElementById("next").onclick = () => this.second();
+  }
+  second() {
+    this.shadowRoot.innerHTML = `<h2>My experience</h2>${work(0)}${work(1)}
+      <section>${field("School or University", "school", "required")}${field("Degree", "degree", `required options="High School|Bachelor's Degree|Master's Degree"`)}${field("Field of study", "study")}${field("To", "grad", 'placeholder="YYYY"')}</section>
+      <div id="team"><span id="tl">Team *</span><button type="button" id="tb" aria-haspopup="listbox" aria-expanded="false" aria-required="true" aria-labelledby="tl">Select one</button></div>
+      <x-button id="send" type="submit">Submit</x-button>`;
+    const get = (id) => this.shadowRoot.getElementById(id), tb = get("tb");
+    const shut = () => { get("menu")?.remove(); tb.setAttribute("aria-expanded", "false"); tb.removeAttribute("aria-controls"); };
+    tb.onclick = () => {
+      if (get("menu")) return shut();
+      const menu = document.createElement("div"), draw = (q) => { menu.querySelector("ul").innerHTML = (q || variant !== "search" ? ["Networks", "Night shift"] : []).filter((x) => x.toLowerCase().includes(q)).map((x) => `<li role="option">${x}</li>`).join(""); };
+      menu.id = "menu"; menu.innerHTML = '<input type="text" aria-label="Search"><ul id="tlist" role="listbox"></ul>';
+      menu.querySelector("input").oninput = (e) => draw(e.target.value.toLowerCase());
+      menu.onclick = (e) => { if (e.target.matches("li")) { state.team = tb.textContent = e.target.textContent; shut(); } };
+      get("team").append(menu); draw(""); tb.setAttribute("aria-expanded", "true"); tb.setAttribute("aria-controls", "tlist"); menu.querySelector("input").focus();
+    };
+    tb.onkeydown = (e) => { if (e.key === "Escape") shut(); };
+    get("send").onclick = async () => {
+      await fetch("/submit-log", { method: "POST", body: JSON.stringify(state) });
+      if (variant === "again") { this.shadowRoot.innerHTML = "<p>You have already applied for this job.</p>"; return; }
+      this.shadowRoot.innerHTML = "<p>Thank you for your application!</p>";
+    };
+  }
+});
+root.innerHTML = variant === "already" ? `<h1>${title}</h1><p>You've already applied to this job on 3 May.</p>`
+  : variant === "framed" && step !== "form" ? `<h1>${title}</h1><iframe src="/framed/${n}/form" width="700" height="500"></iframe>`
+  : variant === "framed" ? `<h1>${title}</h1><form id="f"><p><label for="e">Email *</label><input id="e" name="email" type="email" required></p><p><label for="fn">First name *</label><input id="fn" name="first"></p><p><label for="cv">Resume *</label><input id="cv" name="cv" type="file"></p><button>Submit application</button></form>`
+  : `<h1>${title}</h1><p>If you have already applied, there is no need to do it again.</p><x-form></x-form>`;
+const f = document.getElementById("f");
+if (f) f.onsubmit = async (e) => { e.preventDefault(); await fetch("/submit-log", { method: "POST", body: JSON.stringify({ ...Object.fromEntries(new FormData(f)), cv: f.cv.files[0]?.name }) }); f.outerHTML = "<p>Thank you for your application!</p>"; };
+</script>
+</body>
+</html>

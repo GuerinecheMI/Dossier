@@ -97,7 +97,8 @@ const CONTACT = [
   { key: "full_name", label: "Full name", wide: true, autocomplete: "name", hint: "The way it should look on your resume" },
   { key: "first_name", label: "First name", autocomplete: "given-name" }, { key: "last_name", label: "Last name", autocomplete: "family-name" },
   { key: "email", label: "Email", type: "email", autocomplete: "email" }, { key: "phone", label: "Phone", type: "tel", autocomplete: "tel" },
-  { key: "city", label: "City", autocomplete: "address-level2" }, { key: "country", label: "Country", autocomplete: "country-name" },
+  { key: "street", label: "Street and number", autocomplete: "address-line1", hint: "Only for forms that ask. It isn't on your resume" }, { key: "postcode", label: "Postal code", autocomplete: "postal-code" },
+  { key: "city", label: "City", autocomplete: "address-level2" }, { key: "region", label: "State or province", autocomplete: "address-level1" }, { key: "country", label: "Country", autocomplete: "country-name" },
   { key: "linkedin", label: "LinkedIn" }, { key: "github", label: "GitHub" }, { key: "website", label: "Website", wide: true }];
 const ABOUT = [
   { key: "headline", label: "Headline", wide: true, hint: "One line under your name on the resume" },

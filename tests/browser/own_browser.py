@@ -25,8 +25,8 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 from app import browser  # noqa: E402
 
-FORMS = {"job-boards.greenhouse.io": "greenhouse", "jobs.lever.co": "lever", "jobs.ashbyhq.com": "ashby", "careers.sample.test": "careers", "apply.workable.com": "workable"}
-REPLIES = (("why do you want", "I like networks."), ("what would you want", "I like networks."), ("sponsorship", "No"), ("language skill", "Arabic (ARA)"), ("languages", "Arabic"), ("legally authorized", "Yes"),
+FORMS = {"job-boards.greenhouse.io": "greenhouse", "jobs.lever.co": "lever", "jobs.ashbyhq.com": "ashby", "careers.sample.test": "careers", "apply.workable.com": "workable", "careers.components.test": "components"}
+REPLIES = (("why do you want", "I like networks."), ("team", "Networks"), ("what would you want", "I like networks."), ("sponsorship", "No"), ("language skill", "Arabic (ARA)"), ("languages", "Arabic"), ("legally authorized", "Yes"),
            ("european hours", "Yes"), ("remotely before", "Yes"), ("consent", "Yes"), ("years have you worked", "2"), ("level", "Junior"), ("hours a week", "Up to 20"),
            ("university", "Other - School Not Listed"), ("working from", "Algiers, Algeria"))
 PERSON = {"first_name": "Amina", "last_name": "Test", "full_name": "Amina Test", "email": "amina@example.test", "phone": "+213 555 00 00 00", "city": "Algiers", "country": "Algeria",
@@ -160,8 +160,8 @@ class OwnBrowser(unittest.TestCase):
     def add(self, variant="ok", approve=True, site="greenhouse"):
         self.count += 1
         n, uuid = self.count, f"00000000-0000-4000-8000-{self.count:012d}"
-        url = {"greenhouse": f"https://job-boards.greenhouse.io/sample-co/jobs/{n}", "lever": f"https://jobs.lever.co/sample-co/{uuid}", "careers": f"https://careers.sample.test/{variant}/{n}"}[site]
-        if site != "careers":
+        url = {"greenhouse": f"https://job-boards.greenhouse.io/sample-co/jobs/{n}", "lever": f"https://jobs.lever.co/sample-co/{uuid}", "careers": f"https://careers.sample.test/{variant}/{n}", "components": f"https://careers.components.test/{variant}/{n}"}[site]
+        if site not in ("careers", "components"):
             self.sites.variants[url.split("/", 3)[3].join(("/", ""))] = variant
         job = self.api("POST", "/api/jobs", {"title": f"Network technician {n}", "company": f"Sample Co {n}", "url": url, "description": "Networking."})["id"]
         if approve:
@@ -202,6 +202,17 @@ class OwnBrowser(unittest.TestCase):
         second = self.add()
         self.assertEqual(self.through(second)["state"], "applied")
         self.assertEqual(len(self.sites.sent), 2)
+
+    def test_past_jobs_on_a_form_made_of_components(self):
+        self.api("PUT", "/api/profile", {**self.api("GET", "/api/profile"), "experience": [
+            {"title": "Lab assistant", "place": "Sample Labs", "dates": "Sep 2025 to Present"}, {"title": "Technician", "place": "Example Telecom", "dates": "Jul 2024 to Sep 2024"}],
+            "education": [{"title": "BSc in Computer Science", "place": "University of Example", "dates": "2021 to 2024"}]})
+        job = self.add("ok", site="components")
+        self.api("PUT", "/api/apply/settings", {"on": True, "mode": "send", "others": True})
+        self.assertEqual(self.through(job)["state"], "applied", self.item(job))
+        sent = self.sites.sent[0]
+        self.assertEqual([sent.get(k) for k in ("company0", "company1", "to1m", "school", "degree", "team")],
+                         ["Sample Labs", "Example Telecom", "September", "University of Example", "Bachelor's Degree", "Networks"])
 
     def test_the_person_submits(self):
         """Check mode, on a careers site of its own: filled in, never sent."""

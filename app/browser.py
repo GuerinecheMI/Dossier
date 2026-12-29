@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import applyqueue
+from . import apply, applyqueue
 from .core import Refused
 
 EXTENSION = Path(__file__).resolve().parent.parent / "extension"
@@ -418,8 +418,10 @@ class Own:
             asked, why = getattr(app, "apply_answer", (0, ""))
             if not config["pick"] or (why == "empty" and time.time() - asked < EMPTY_PAUSE):
                 return False
-            return bool(store.rows("SELECT 1 FROM jobs WHERE status IN ('inbox','shortlist') AND blocked=0 AND score>=? AND approved_at IS NULL "
-                                   "AND id NOT IN (SELECT job_id FROM applications) LIMIT 1", (config["min_score"],)))
+            found = store.rows("SELECT DISTINCT company FROM jobs WHERE status IN ('inbox','shortlist') AND blocked=0 AND score>=? AND approved_at IS NULL "
+                               "AND id NOT IN (SELECT job_id FROM applications)", (config["min_score"],))
+            recent = applyqueue.recent_companies(store, config["wait_days"])
+            return any(apply._plain_name(r["company"]) not in recent for r in found)
 
     def look(self):
         """One round of the watch: opens the browser when there is work, closes one that Dossier opened and no longer needs."""

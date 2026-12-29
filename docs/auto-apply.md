@@ -6,11 +6,12 @@ pops up in Dossier. Open questions such as “Why us?” can be drafted by an AI
 
 ## Settings
 
-`settings["apply"] = {"on": false, "pick": false, "others": false, "min_score": 70, "daily": 10}` (daily 1 to 50, min_score 0 to 100)
+`settings["apply"] = {"on": false, "pick": false, "others": false, "min_score": 70, "daily": 10, "wait_days": 15}` (daily 1 to 50, min_score 0 to 100, wait_days 0 to 90)
 
 - `on`: send the jobs in Ready to send. Off by default. Turning it off stops everything, including a form that is being filled but not yet sent.
 - `pick`: also choose jobs from Inbox and Shortlist with score >= min_score, write the letter and approve them. Never a blocked job, never one whose letter has `unsupported_claims`, only jobs that have a supported form.
 - `others`: also apply on sites other than Greenhouse, Lever and Ashby. Works only when the person also allowed the extension to use all sites, in its popup.
+- `wait_days`: with `pick`, no second job at a company that got an application, or has one under way, in the last so many days. 0 is no wait. Jobs the person approved always go.
 - `daily`: most submissions per local calendar day. `applied`, `submitting` and `unsure` all count.
 
 - `browser`: `own` (the default) or `mine`. Which browser is given work, see [own-browser.md](own-browser.md). Where the app's own browser doesn't exist or can't start, the extension gets it.
@@ -102,10 +103,19 @@ Question sent back: `{"question", "type", "options", "multiple", "consent": bool
 - Files: resume or CV gives `resume`, cover letter gives `letter`. Any other required file is a question that can't be answered in the app, so needs_you.
 - Resume file: `app.resume_file(job_id, "pdf") -> (name, mime, bytes)` when the App has it (another thread builds it; it only answers for Ready to send jobs, and may return a DOCX, so its name and mime are passed on unchanged). If it is missing or fails, a PDF the person uploaded (`PUT /api/apply/resume` {name, data: base64}, kept in the data folder), otherwise needs_you/no_resume. It freezes the resume on approval, so auto-apply approves through the same `App.approve` as the Approve button.
 
+## Schools and past jobs (`app/history.py`)
+
+- `match` and `assist` also get `around`: `{id, type, label}` of every field on the page, in order. "Start date" means nothing by itself, so the fields around it decide.
+- A school is School with a degree, subject or end date next to it. A past job is Company and Title with an end date or "I currently work here". The same question again starts the next one. Anything less is left alone, because it may be a reference or the day the person could start.
+- Row 1 of the form is row 1 of the profile. A question the profile can't answer is asked with its number, "Company name (past job 3)".
+- Certificates in the education list aren't schools.
+- The profile has months at most. Where a form wants a day, the background asks, and in check mode the first of the month is a marked guess.
+- `format` on a text field is its date layout, such as DD/MM/YYYY.
+
 ## App routes: header X-Dossier: 1
 
 - `GET /api/apply` -> `{"settings", "sent_today", "extension": {"seen_at", "ok"}, "resume": {"kind": "tailored" | "uploaded" | "none", "name"}, "items": [{"job_id", "title", "company", "url", "state", "reason", "detail", "questions", "updated_at", "submitted_at"}]}`, newest first, waiting ones on top. `ok` means seen in the last 2 minutes.
-- `PUT /api/apply/settings` {on, pick, min_score, daily}
+- `PUT /api/apply/settings` {on, pick, min_score, daily, wait_days}
 - `PUT /api/apply/resume` {name, data} and `DELETE /api/apply/resume`. PDF only, starts with %PDF, at most 5 MB.
 - `POST /api/apply/<job_id>/answers` {answers: [{question, answer}]}: saves them in Saved answers and queues the job again when none are left.
 - `POST /api/apply/<job_id>/retry` (needs_you only; from unsure it needs {"not_sent": true}), `/sent` (needs_you or unsure: mark as applied), `/skip` (drop it, job goes to Skipped).

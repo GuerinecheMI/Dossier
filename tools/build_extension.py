@@ -106,6 +106,7 @@ def build(out=OUT / "dossier-extension"):
         "It contains CPython, under the Python Software Foundation License, https://docs.python.org/3/license.html\n", encoding="utf-8")
     (out / "manifest.json").write_text(json.dumps(manifest(), indent=2) + "\n", encoding="utf-8")
     shutil.copy(ROOT / "LICENSE", out / "LICENSE")
+    shutil.copy(ROOT / "NOTICES.md", out / "NOTICES.md")
     return out
 
 

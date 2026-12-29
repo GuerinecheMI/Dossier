@@ -458,7 +458,7 @@ class Flow(Base):
 
     def test_off_by_default_and_kill_switch(self):
         self.store.put("settings", {})
-        self.assertEqual(self.ok("GET", "/api/apply")["settings"], {"on": False, "pick": False, "others": False, "min_score": 70, "daily": 10, "mode": "check", "browser": "own"})
+        self.assertEqual(self.ok("GET", "/api/apply")["settings"], {"on": False, "pick": False, "others": False, "min_score": 70, "daily": 10, "wait_days": 15, "mode": "check", "browser": "own"})
         jid = self.ready()
         self.assertEqual(self.next(), "off")
         self.settings(on=True)
@@ -480,10 +480,10 @@ class Flow(Base):
 
     def test_settings_are_limited_and_survive_the_settings_page(self):
         got = self.settings(on="yes", daily=500, min_score=-4)
-        self.assertEqual(got["settings"], {"on": False, "pick": False, "others": False, "min_score": 0, "daily": 50, "mode": "send", "browser": "own"})
+        self.assertEqual(got["settings"], {"on": False, "pick": False, "others": False, "min_score": 0, "daily": 50, "wait_days": 15, "mode": "send", "browser": "own"})
         self.settings(on=True, daily=3)
         self.ok("PUT", "/api/settings", {"auto": False})
-        self.assertEqual(self.ok("GET", "/api/apply")["settings"], {"on": True, "pick": False, "others": False, "min_score": 70, "daily": 3, "mode": "send", "browser": "own"})
+        self.assertEqual(self.ok("GET", "/api/apply")["settings"], {"on": True, "pick": False, "others": False, "min_score": 70, "daily": 3, "wait_days": 15, "mode": "send", "browser": "own"})
 
     def test_daily_limit_by_local_day(self):
         jid, other = self.ready(1), self.ready(2)
@@ -761,6 +761,18 @@ class Pick(Base):
         self.settings(on=True, pick=True, min_score=0)
         self.assertEqual(self.next()["job_id"], remote)
         self.assertEqual(self.store.job(office)["status"], "inbox")
+
+    def test_pick_waits_before_the_same_company_again(self):
+        first, second = self.store.add_jobs([gh(1, company="Acme Labs"), gh(2, company="ACME labs")], PROFILE)
+        self.store.set_status(first, "applied", "Sent")
+        self.settings(on=True, pick=True, min_score=0)
+        self.assertEqual(self.next(), "empty")
+        self.store.run("UPDATE jobs SET applied_at=? WHERE id=?", (ago(days=16), first))
+        self.assertEqual(self.next()["job_id"], second)
+        self.assertEqual(applyqueue.recent_companies(self.store, 0), set())
+        self.assertEqual(applyqueue.recent_companies(self.store, 15), {"acmelabs"}, "one under way counts too")
+        self.store.run("UPDATE applications SET state='needs_you', reason='closed', submitted_at=NULL")
+        self.assertEqual(applyqueue.recent_companies(self.store, 15), set(), "a job that was closed doesn't")
 
     def test_pick_waits_for_new_scores(self):
         jid = self.store.add_jobs([gh(1)], PROFILE)[0]

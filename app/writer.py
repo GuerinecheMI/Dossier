@@ -130,12 +130,23 @@ PROSE = re.compile(r"\b(why|describe|tell us|tell me|explain|what (interests|exc
                    r"warum|beschreiben)\b", re.I)
 
 
+# An employer that asks for an answer without AI gets one from the person. The idea is JobAppAgent's, see NOTICES.md.
+OWN_WORDS = re.compile(r"(do not|don't|please don't|must not|never|not to|refrain from|avoid) (using |use |rely on |relying on |submit(ting)? )(any |generative |an? )*(ai|a\.i\.|artificial intelligence|chatgpt|llms?)\b.{0,60}\b(appl|answer|respon|writ|letter|question|submi)|"
+                       r"\b(no|without) (the use of |using |help from |any )*(ai|chatgpt|generative ai|artificial intelligence)[- ]?(assistance|generated|written|tools?|help)?\b.{0,30}\b(answers?|responses?|applications?|please|letters?)|"
+                       r"\bai[- ](generated|written|assisted) .{0,40}(is|are|will be) (not (be )?(accepted|allowed|permitted|considered|welcome)|rejected|disqualified|discarded|declined)|"
+                       r"\bin your own words\b.{0,40}\b(no|not|without) (ai|chatgpt)\b", re.I)
+
+
+def own_words(text):
+    return bool(OWN_WORDS.search((text or "").replace("’", "'")))
+
+
 def may_draft(q):
     """Whether the AI may suggest an answer to this question."""
     label = q["question"]
     if q.get("consent") or q.get("multiple") or q.get("type") not in ("text", "textarea", "select", "radio", "combobox"):
         return False
-    if len(q.get("options") or []) > 40 or len(label) > 1500:
+    if len(q.get("options") or []) > 40 or len(label) > 1500 or own_words(label):
         return False
     return not any(p.search(label) for p in (apply.SECRET, apply.CONSENT, apply.DEMOGRAPHIC, apply.RIGHT_TO_WORK, apply.SALARY, PERSONAL))
 

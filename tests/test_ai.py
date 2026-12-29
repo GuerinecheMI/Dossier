@@ -76,6 +76,14 @@ class Questions(unittest.TestCase):
                      "Were you referred by an employee?", "I agree to the terms", "Have you ever been convicted?", "What is your nationality?"):
             self.assertFalse(writer.may_draft(self.q(text)), text)
         self.assertFalse(writer.may_draft(self.q("I have read it", consent=True)))
+        self.assertFalse(writer.may_draft(self.q("Why do you want to work here? Please do not use AI to write your answer.")))
+
+    def test_employers_that_want_no_ai(self):
+        for text in ("Please don’t use ChatGPT to answer these questions.", "AI-generated applications will be rejected.", "Write your letter without AI assistance, please.",
+                     "Do not submit AI written responses"):
+            self.assertTrue(writer.own_words(text), text)
+        for text in ("You will use AI tools every day", "Experience with ChatGPT and other LLMs", "AI-generated content is allowed", "We don't use AI to screen people", "Never stop learning about AI", "", None):
+            self.assertFalse(writer.own_words(text), text)
 
     def test_only_prose_or_quoted_facts_go_unseen(self):
         self.assertTrue(writer.sure(self.q("Why us?"), GOOD, ME))

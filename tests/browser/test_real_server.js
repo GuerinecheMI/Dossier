@@ -122,9 +122,9 @@ async function world({ resume = true, ai = false, others = false, silent = false
     return id;
   };
   // A job on a careers site of its own.
-  w.site = async (variant, mode = "send") => {
+  w.site = async (variant, mode = "send", host = "careers.sample.test") => {
     const n = ++w.jobs;
-    const { id } = await api("POST", "/api/jobs", { title: variant === "ats" ? "Support engineer" : `Network technician ${n}`, company: `Sample Co ${n}`, url: `https://careers.sample.test/${variant}/${n}`, description: "Networking." });
+    const { id } = await api("POST", "/api/jobs", { title: variant === "ats" ? "Support engineer" : `Network technician ${n}`, company: `Sample Co ${n}`, url: `https://${host}/${variant}/${n}`, description: "Networking." });
     await api("POST", `/api/jobs/${id}/approve`, {});
     await api("PUT", "/api/apply/settings", { on: true, others: true, mode });
     return id;
@@ -373,6 +373,60 @@ test("workable: words inside pictures, drawn options, a dropdown that can't be t
   assert.deepStrictEqual([w.sent.length, s.firstname, s.lastname, s.hours, s.level], [1, "Amina", "Test", "Up to 20", "C1"]);
   assert.match(s.resume.name, /^Amina-Test-CV/);
 });
+// ---------- components, steps, schools and past jobs ----------
+const PAST = { street: "1 Sample Street", postcode: "16000",
+  experience: [{ title: "Lab assistant", place: "Sample Labs", dates: "Sep 2025 to Present" }, { title: "Technician", place: "Example Telecom", dates: "Jul 2024 to Sep 2024" }],
+  education: [{ title: "BSc in Computer Science", place: "University of Example", dates: "2021 to 2024" }] };
+const past = async (w) => { const { api } = w, now = await api("GET", "/api/profile"); await api("PUT", "/api/profile", { ...now, ...PAST }); };
+const PARTS = "careers.components.test";
+const filledIn = (s) => {
+  assert.deepStrictEqual([s.first, s.last, s.email, s.phone, s.street, s.zip, s.country, s.trap], ["Amina", "Test", "amina@example.test", "+213 555 00 00 00", "1 Sample Street", "16000", "Algeria", undefined]);
+  assert.match(s.cv, /^Amina-Test-CV/);
+  assert.deepStrictEqual([s.company0, s.title0, s.from0m, s.from0y, s.now0], ["Sample Labs", "Lab assistant", "September", "2025", true]);
+  assert.deepStrictEqual([s.company1, s.title1, s.from1m, s.from1y, s.to1m, s.to1y, s.now1], ["Example Telecom", "Technician", "July", "2024", "September", "2024", undefined]);
+  assert.deepStrictEqual([s.place0, s.place1], [undefined, undefined], "where a past job was isn't where the person lives");
+  assert.deepStrictEqual([s.school, s.degree, s.study, s.grad], ["University of Example", "Bachelor's Degree", "Computer Science", "2024"]);
+};
+for (const [variant, team] of [["ok", "Networks"], ["search", "Night shift"]]) {
+  test(`components: ${variant}: two steps, past jobs and a school, sent once with everything in its place`, async (w) => {
+    await past(w);
+    const id = await w.site(variant, "send", PARTS);
+    const asked = await w.run(id, ["questions", "needs_you", "unsure", "applied"]);
+    assert.deepStrictEqual((asked.questions || []).map((q) => [q.question, q.options.length]), [["Team", variant === "ok" ? 2 : 0]], JSON.stringify(asked));
+    await w.api("POST", `/api/apply/${id}/answers`, { answers: [{ question: "Team", answer: team }] });
+    const item = await w.run(id, ["questions", "needs_you", "unsure", "applied"]);
+    assert.strictEqual(item.state, "applied", JSON.stringify(item));
+    assert.strictEqual(w.sent.length, 1);
+    filledIn(w.sent[0]);
+    assert.strictEqual(w.sent[0].team, team);
+  }, { others: true });
+}
+test("components: the site says the person already applied", async (w) => {
+  const item = await w.run(await w.site("already", "send", PARTS), ["needs_you", "unsure", "applied", "questions"]);
+  assert.match(item.detail, /already applied/, JSON.stringify(item));
+  assert.strictEqual(w.sent.length, 0);
+}, { others: true });
+test("components: a form in a frame of the same site", async (w) => {
+  const item = await w.run(await w.site("framed", "send", PARTS), ["needs_you", "unsure", "applied", "questions"]);
+  assert.strictEqual(item.state, "applied", JSON.stringify(item));
+  assert.deepStrictEqual([w.sent.length, w.sent[0].email], [1, "amina@example.test"]);
+}, { others: true });
+test("check mode: the next step of a form is filled in when the person gets there", async (w) => {
+  await past(w);
+  const id = await w.site("ok", "check", PARTS);
+  await w.run(id, ["needs_you"]);
+  const [tab] = w.browser.atsTabs();
+  assert.strictEqual(await tab.locator("x-field[name=first] input").inputValue(), "Amina");
+  assert.strictEqual(w.sent.length, 0);
+  await tab.locator("#next button").click();
+  await until(async () => { await w.browser.look(); return (await tab.locator("x-field[name=company1] input").inputValue()) === "Example Telecom"; }, 20000, "for the second step to be filled in");
+  await until(async () => /1 field needs you/.test(await tab.locator(".bar .say").innerText()), 20000, "for the bar to name what is left");
+  await tab.locator("#tb").click();
+  await tab.locator("li", { hasText: "Networks" }).click();
+  await tab.locator("#send button").click();
+  await until(async () => { await w.browser.look(); return (await w.item(id)).state === "applied"; }, 30000, "for it to be marked as sent");
+  filledIn(w.sent[0]);
+}, { others: true });
 test("check mode: forms open filled in, the person sends each one and goes to the next", async (w) => {
   const first = await w.site("ok", "check"), second = await w.site("popup", "check");
   await w.browser.popup.evaluate(() => chrome.storage.session.set({ front: true }));

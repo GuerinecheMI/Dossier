@@ -9,7 +9,7 @@ import { logo } from "../parts/job-bits.js";
 import { openOurs } from "../parts/connect.js";
 import { act, auto, begin, change, formUrl, headline, jobOf, loadAuto, maybeSent, needs, onAuto, placeError, questionBox, reason, saved, showForm, toCheck, waitingItems } from "../parts/dock.js";
 
-const LIMITS = { min_score: [0, 100, 5], daily: [1, 50, 1] };
+const LIMITS = { min_score: [0, 100, 5], daily: [1, 50, 1], wait_days: [0, 90, 1] };
 const AGAIN = ["no_resume", "too_slow", "tab_closed", "error"]; // trying again is the likely way out
 const plainWhen = (iso) => { const n = daysAgo(iso); return n === 0 ? `today at ${time(iso)}` : n === 1 ? `yesterday at ${time(iso)}` : day(iso); };
 const problem = (text) => Object.assign(new Error(text), { code: 400 });
@@ -219,7 +219,7 @@ export default {
           if (mode === "send" && s.on && !(await ask({ title: "Send in the background?", text: "Auto-apply is on, so the jobs in Ready to send go out without you seeing the forms.", ok: "Send in the background" }))) return drawSettings({ ...d, settings: { ...s, again: Math.random() } });
           await save({ mode }, mode === "check" ? "You check and submit each form" : "Dossier sends in the background");
         }));
-        return [h("h2", { tabindex: "-1" }, "Settings"), way, s.mode === "check" ? h("p", { class: "quiet" }, d.extension.others ? "Works on any site with a form." : "Works on Greenhouse, Lever, Ashby and Workable. For sites other than Greenhouse, Lever, Ashby and Workable, press the Dossier button in your browser, then Work on other job sites too.") : others, s.mode === "send" && pick, s.mode === "send" && s.pick && stepper("min_score", "Lowest match", "Out of 100. Jobs under it are left to you."), stepper("daily", "Most per day", "It stops for the day after this many.")];
+        return [h("h2", { tabindex: "-1" }, "Settings"), way, s.mode === "check" ? h("p", { class: "quiet" }, d.extension.others ? "Works on any site with a form." : "Works on Greenhouse, Lever, Ashby and Workable. For sites other than Greenhouse, Lever, Ashby and Workable, press the Dossier button in your browser, then Work on other job sites too.") : others, s.mode === "send" && pick, s.mode === "send" && s.pick && stepper("min_score", "Lowest match", "Out of 100. Jobs under it are left to you."), s.mode === "send" && s.pick && stepper("wait_days", "Days before the same company again", "For jobs it picks itself. 0 means no wait."), stepper("daily", "Most per day", "It stops for the day after this many.")];
       });
     };
 
@@ -248,7 +248,7 @@ export default {
         h("p", { class: "quiet" }, may === "granted" ? "You hear about it when a form needs you and Dossier is in the background." : may === "denied" ? "This browser blocks them. You can allow them in its settings for this site." : "Get a message from the browser when a form needs you."),
         may === "default" && h("button", { class: "btn", "data-key": "notify", onclick: guard(async () => { const r = await Notification.requestPermission(); toast(r === "granted" ? "Notifications are on" : "Notifications stay off"); drawNotes(); }) }, "Turn on notifications")]);
     };
-    const RULES = ["Other sites are only opened if you turn that on, and never LinkedIn or Indeed.", "Salary, permits, dates and private matters are always yours to answer. AI never answers those.", "It never agrees to terms, signs in or gets around a check for you.", "When it can't tell if something was sent, it asks you and doesn't send it twice."];
+    const RULES = ["Other sites are only opened if you turn that on, and never LinkedIn or Indeed.", "Salary, permits, start dates and private matters are always yours to answer. AI never answers those.", "It never agrees to terms, signs in or gets around a check for you.", "When it can't tell if something was sent, it asks you and doesn't send it twice."];
     const drawRules = () => part(parts.rules, 1, () => [h("h2", {}, "What you can count on"), h("ul", { class: "rules" }, RULES.map((x) => h("li", {}, x)))]);
 
     const draw = () => {

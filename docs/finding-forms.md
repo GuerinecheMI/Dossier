@@ -18,6 +18,12 @@ Rules it keeps:
 
 SmartRecruiters is left out: its robots.txt closes its list to programs. That costs large employers such as Sopra Steria and Nagarro.
 
+## What `form.js` can read
+
+- Open shadow roots, through `all`, `up`, `closest` and `get`. Use those and not `querySelectorAll`, `parentElement` or `closest` on anything that may be in a component. Closed roots can't be read.
+- A native list hidden by select2, Chosen, Choices, Nice Select, Selectize, Tom Select or Bootstrap Select is filled in itself, because it is what gets sent.
+- `tests/forms/components.html` has all of these. The real SmartRecruiters and Workday pages have not been tried.
+
 ## Measuring
 
 - Finding: copy the jobs without anything personal, take a random sample, call `trail.follow` on each. Keep the sample you tune on apart from the one you report.
