@@ -4,9 +4,9 @@ Dossier can be installed in two ways, made from the same files:
 
 | | The program | The full extension |
 |---|---|---|
-| Install | Python, then `setup.bat` or `run.sh` | One browser extension |
+| Install | Windows: one installer. Linux and macOS: Python and Dossier | One browser extension |
 | Runs | All the time, also with the browser closed | While the browser is open |
-| Data | A file in `data/` | The extension's private storage. Removing the extension deletes it |
+| Data | A file in Dossier's data folder | The extension's private storage. Removing the extension deletes it |
 | LinkedIn's PDF | Picked up from the downloads folder | Dropped on the page |
 | Ollama | Works as it is | Has to be started with `OLLAMA_ORIGINS=chrome-extension://*` |
 | Browsers | Chrome and Edge 120 or newer | Chrome and Edge 137 or newer |

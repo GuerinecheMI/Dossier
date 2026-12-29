@@ -4,13 +4,11 @@ Everything the interface and the extension do, step by step. To install it, see 
 
 ## Starting and stopping
 
-Double-click `setup.bat` once. It adds a Dossier icon to your desktop, makes Dossier start with Windows, and opens it. It needs Python 3.9 or newer, and tells you where to get it if it's missing. The first time, Dossier asks for your GitHub page, your LinkedIn PDF or an old resume, and fills in the rest from that.
+On Windows, run `Dossier-Setup.exe` once. It installs Dossier for your user account, adds an icon to the Start menu and the desktop, makes Dossier start with Windows, and opens it. Untick what you don't want. The first time, Dossier asks for your GitHub page, your LinkedIn PDF or an old resume, and fills in the rest from that.
 
-From then on Dossier runs in the background at `http://127.0.0.1:8765` and looks for new jobs every 12 hours. The desktop icon opens it, in a Chrome or Edge window of its own that is apart from your everyday tabs. To stop it, use Stop Dossier in Settings. To undo the setup, double-click `remove-setup.bat`. After changing the code, run `setup.bat` again to restart it with the new version.
+From then on Dossier runs in the background at `http://127.0.0.1:8765` and looks for new jobs every 12 hours. The desktop icon opens it, in a Chrome or Edge window of its own that is apart from your everyday tabs. To stop it, use Stop Dossier in Settings. To update it, run the newer `Dossier-Setup.exe`: your data stays. To remove it, open Windows Settings, **Apps**, **Installed apps**, and uninstall Dossier. It asks whether to delete your data too.
 
-To run it only when you want, use `run.bat` instead and close the black window to stop it.
-
-On Linux or Mac, run `./run.sh`. If the port is busy, run `python dossier.py --port 8770` (the extension in your own browser only works on 8765).
+On Linux or macOS, or from the source code, run `python3 dossier.py` (`python dossier.py` on Windows) and close it with Ctrl+C. After changing the code, `python dossier.py --replace` stops the one that is running and starts the new one. If the port is busy, run `python dossier.py --port 8770` (the extension in your own browser only works on 8765).
 
 ## Use it
 
@@ -74,7 +72,8 @@ The app fills in forms without it. Use it if you want that to happen in your eve
 
 ## Your data
 
-- Everything is in `data/dossier.db`. That folder is in `.gitignore`, so it won't end up on GitHub.
+- Everything is in `dossier.db`. If you used the Windows installer, it's in `%LOCALAPPDATA%\Dossier`. Otherwise it's in the `data` folder next to `dossier.py`, which is in `.gitignore`, so it won't end up on GitHub. Settings shows the exact place.
+- Moving from a copy you started from its folder to the installed one: save a backup in Settings first, then restore it in the new one.
 - The server only answers this computer, and other websites are refused.
 - The only things sent out are requests to the job sites and to the public pages of companies whose jobs you have, your GitHub name to GitHub when you ask for your GitHub profile, and your applications when auto-apply is on. Himalayas gets your search words and country, and 4 day week gets your country. The others get no details about you.
 - The file isn't encrypted. Use BitLocker or a similar tool if other people use this computer.

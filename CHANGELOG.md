@@ -3,6 +3,8 @@
 ## Not released yet
 
 - The app works on its own: it opens a browser window of its own, fills in and sends applications there, and needs no extension. It uses the Chrome or Edge that is already installed.
+- One normal installer for Windows, `Dossier-Setup.exe`. Python comes with it. It replaces the `.bat` files, and Dossier is removed like any other program, under Installed apps.
+- `python dossier.py --stop` and `--replace`. The options `--install` and `--uninstall` are gone.
 - Settings has “Where forms open”: Dossier's own window, or your browser with the extension.
 - The full extension: Dossier in one install, with no program beside it. It uses the same code, and a backup from the program can be restored in it.
 
