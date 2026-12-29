@@ -162,8 +162,8 @@ test("lever: resume parser overwrite, location suggestions, radios, select, cons
   submittedInOrder();
   const s = server.sent[0];
   assert.strictEqual(s.name, "Amina Test");
-  assert.strictEqual(s.location, "Algiers, Algeria");
-  assert(s.selectedLocation.includes("Algiers, Algeria"));
+  assert.strictEqual(s.location, "Algiers, Algiers, DZA");
+  assert(s.selectedLocation.includes("Algiers, Algiers, DZA"));
   assert.strictEqual(s.resume.name, "Amina-Test.pdf");
   assert.deepStrictEqual(s["cards[a][field0]"], ["Arabic (ARA)", "English (ENG)"]);
   assert.strictEqual(s["cards[b][field0]"], "Yes");
@@ -292,6 +292,7 @@ for (const [variant, result, reason, submits, open, why] of [
   ["disabled", "needs_you", "error", 0, true, "a greyed out submit button"],
   ["wakes", "applied", "", 1, false, "a submit button that wakes up late"],
   ["shift", "needs_you", "error", 0, true, "fields that change places while it is being filled"],
+  ["quietupload", "applied", "", 1, false, "an upload that shows late, on a bar that was turning before, is waited for"],
   ["notice", "applied", "", 1, false, "a heading that starts with Processing"],
   ["phone", "applied", "", 1, false, "a phone number rewritten the national way"],
   ["places", "applied", "", 1, false, "a town with the city in its address comes first"],

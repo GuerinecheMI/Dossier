@@ -574,6 +574,8 @@ def match_fields(fields, profile, answers, letter=""):
         if not label or NEVER.search(label) or f.get("type") in ("password", "file", "checkbox", "hidden"):
             continue
         key = next((k for pattern, k in DIRECT if re.search(pattern, label, re.I)), None)
+        if key in ("linkedin", "github") and (len(label) > 100 or re.search(r"\b(how|experience|familiar|copilot|actions|used?)\b", label, re.I)):  # a question that only mentions the site
+            key = None
         value = data.get(key, "") if key else ""
         if not key:
             answer = best_answer(label, answers)

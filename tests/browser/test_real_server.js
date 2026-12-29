@@ -427,6 +427,15 @@ test("check mode: the next step of a form is filled in when the person gets ther
   await until(async () => { await w.browser.look(); return (await w.item(id)).state === "applied"; }, 30000, "for it to be marked as sent");
   filledIn(w.sent[0]);
 }, { others: true });
+test("check mode: a dropdown that was filled in isn't listed as missing", async (w) => {
+  const id = await w.add("greenhouse");
+  await w.api("PUT", "/api/apply/settings", { on: true, mode: "check" });
+  await w.run(id, ["needs_you"]);
+  const [tab] = w.browser.atsTabs(), { left } = await w.browser.state();
+  assert.match(await tab.locator("#country").locator("xpath=ancestor::*[contains(@class,'select__control')]").innerText(), /\+213/);
+  assert(left[0].open.length > 0 && !left[0].open.some((f) => /^(Country|Location)/.test(f.label)), JSON.stringify(left[0].open));
+  assert.strictEqual(w.sent.length, 0);
+});
 test("check mode: forms open filled in, the person sends each one and goes to the next", async (w) => {
   const first = await w.site("ok", "check"), second = await w.site("popup", "check");
   await w.browser.popup.evaluate(() => chrome.storage.session.set({ front: true }));

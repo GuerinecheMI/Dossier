@@ -24,6 +24,7 @@
     <li class="application-question"><label><div class="application-label">Full name<span class="required">✱</span></div><div class="application-field"><input type="text" name="name" required></div></label></li>
     <li class="application-question"><label><div class="application-label">Email<span class="required">✱</span></div><div class="application-field"><input type="email" name="email" required></div></label></li>
     <li class="application-question"><label><div class="application-label">Phone </div><div class="application-field"><input type="text" name="phone"></div></label></li>
+    <li class="application-question"><div class="state-loading"><span class="icon-loading-spinner" style="display:inline-block;width:12px;height:12px"></span><span class="loading">Loading...</span></div></li><!-- "Apply with LinkedIn", which never loads for people who block it -->
     <li class="application-question"><label><div class="application-label">Current location <span class="required">✱</span></div>
       <div class="application-field"><input class="location-input" id="location-input" type="text" name="location" required autocomplete="off"><input id="selected-location" type="hidden" name="selectedLocation">
       <div class="dropdown-container"><div class="dropdown-results"></div><div class="dropdown-no-results">No location found. Try entering a different location</div><div class="dropdown-loading-results">Loading</div></div></div></label></li>
@@ -70,7 +71,7 @@ q("#resume-upload-input").addEventListener("change", (e) => {
 });
 
 let timer;
-const places = ["Algiers, Algeria", "Algiers, New Orleans, LA, USA", "Oran, Algeria"];
+const places = ["Algiers, Algiers Province, Algiers, DZA", "Algiers, Algiers, DZA", "Algiers, New Orleans, LA, USA", "Oran, Oran, DZA"];
 q("#location-input").addEventListener("input", () => (q(".dropdown-container").style.display = "block"));
 q("#location-input").addEventListener("keydown", (e) => { // the real page searches on keydown, not on input
   if (e.key.startsWith("Arrow")) return e.preventDefault();

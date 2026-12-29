@@ -75,6 +75,15 @@ class Blocks(unittest.TestCase):
         fields = [f("s", "School", "combobox"), f("d", "Degree")]
         self.assertEqual(plan(*fields, answers=[("School", "Other")])["values"]["s"], "Other")
 
+    def test_a_long_list_of_schools_is_searched(self):
+        some = [f"College {n}" for n in range(100)]
+        field = {"id": "s", "type": "combobox", "label": "School", "options": some}
+        at = history.places([field, {"id": "d", "type": "combobox", "label": "Degree"}])["s"]
+        profile = {"education": [{"title": "BSc Physics", "place": "Sample University", "dates": "2018 to 2021"}]}
+        self.assertEqual(history.answer(at, field, profile, guess=True), "Sample University")
+        self.assertIsNone(history.answer(at, field, profile), "nobody would look")
+        self.assertIsNone(history.answer(at, {**field, "options": some[:20]}, profile, guess=True), "a short list is all there is")
+
     def test_an_unclear_degree_is_asked(self):
         self.assertIsNone(history._degree("BSc in Physics", ["Bachelor of Fine Arts", "Bachelor of Law"]))
         self.assertIsNone(history._degree("Bachelor in Physics", ["Bachelor of Law", "Master of Law"]))

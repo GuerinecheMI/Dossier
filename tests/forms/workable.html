@@ -6,9 +6,11 @@
 <title>Network technician - Sample Co - Application</title>
 <body>
 <header><form role="search" onsubmit="return false"><button type="submit" data-ui="search">Search for jobs</button></form><a href="#">Log in / Sign up</a></header>
+<div role="progressbar" aria-label="Scroll progress" style="position:fixed;top:0;left:0;width:40%;height:3px;display:none" id="scrolled"></div>
 <h1 id="title"></h1>
 <form id="form" novalidate></form>
 <script>
+document.addEventListener("focusin", () => { document.getElementById("scrolled").style.display = "block"; }); // the real page draws it as soon as it is scrolled
 "use strict";
 const svg = '<svg width="16" height="16" viewBox="0 0 20 20"><desc><p>SVGs not supported by this browser.</p></desc></svg>';
 const root = document.getElementById("form"), done = location.pathname.endsWith("/done"), chosen = {};

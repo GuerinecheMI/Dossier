@@ -65,6 +65,13 @@ function location_(path, label) {
       input.setAttribute("aria-controls", "floating");
     }, 600);
   });
+  input.addEventListener("keydown", (e) => { // the real one opens with "No results" as its only choice
+    if (e.key !== "ArrowDown" || input.value) return;
+    close();
+    document.body.append($(`<div id="floating" role="listbox" style="border:1px solid #999"><div role="option">No results</div></div>`));
+    input.setAttribute("aria-expanded", "true");
+    input.setAttribute("aria-controls", "floating");
+  });
   input.addEventListener("blur", () => setTimeout(() => { close(); if (!state[path]) input.value = ""; }, 200));
   return el;
 }

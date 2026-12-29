@@ -203,6 +203,8 @@ def answer(place, field, profile, guess=False):
     said = {"school": x.get("place"), "company": x.get("place"), "title": x.get("title"), "field": subject(x.get("title"))}[key]
     if options:
         hits = [o for o in options if o.strip().lower() == (said or "").strip().lower()]
+        if not hits and guess and key == "school" and ask == "combobox" and len(options) >= 100:
+            return said or None  # a list of all universities is only read in part, and is searched by typing
         return hits[0] if hits else None
     return said or None
 

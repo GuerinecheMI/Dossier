@@ -416,7 +416,7 @@ def assist_form(fields, profile, answers, letter, job, resume, aliases=None, dra
         kind, options = str(f.get("type") or "text"), [str(o) for o in f.get("options") or []]
         known = None if kind == "checkbox" or SECRET.search(label) or CONSENT.search(label) or DEMOGRAPHIC.search(label) else facts.answer(label, kind, options, profile, job, _pays)
         if known:
-            guesses[fid] = [known] if f.get("multiple") or kind == "checkboxes" else known
+            guesses[fid] = [known] if (f.get("multiple") or kind == "checkboxes") and not isinstance(known, list) else known
             continue
         if kind == "checkbox" or f.get("multiple") \
                 or any(p.search(label) for p in (SECRET, CONSENT, DEMOGRAPHIC, RIGHT_TO_WORK, SALARY, SOMEBODY)):

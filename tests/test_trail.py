@@ -112,6 +112,90 @@ class Facts(unittest.TestCase):
             self.assertEqual(self.say(label), want, label)
         self.assertIsNone(self.say("Are you authorized to work in the US?", profile={"country": "Algeria"}), "nothing said, nothing answered")
 
+    def test_wordings_from_real_forms(self):
+        here = {**self.JOB, "location": "Algiers, Algeria"}
+        for label, want in (("Are you legally authorized to work in the country for which you are applying?", "Yes"), ("Are you authorized to work in the country for which you applied?", "Yes"),
+                            ("In which countries are you authorized to work?", None), ("Are you over the age of 18?", "Yes")):
+            self.assertEqual(self.say(label, job=here), want, label)
+        self.assertEqual(self.say("Are you authorized to work in the country for which you applied?"), "No")
+        for level, want in (("Native", "Yes"), ("Fluent", "Yes"), ("Good", None)):
+            self.assertEqual(self.say("Do you speak English fluently?", profile={**self.PROFILE, "languages": [{"name": "English", "level": level}]}), want, level)
+        self.assertIsNone(self.say("Do you speak German fluently?"))
+        asked = [{"id": "a", "type": "textarea", "label": "Share two or three of your open-source contributions with links (GitHub PRs, issues, or projects you maintain), and a quick note on each", "required": True}]
+        self.assertEqual(apply.assist_form(asked, {**self.PROFILE, "github": "https://github.com/example"}, [], "", self.JOB, None)["guesses"], {}, "a link alone doesn't answer this")
+
+    def test_questions_that_only_look_like_these(self):
+        here, place = {**self.JOB, "location": "Algiers, Algeria"}, "the country for which you are applying"
+        for label in (f"Have you ever been denied the right to work in {place}?", f"Do you have any restrictions on your right to work in {place}?", f"Are you unable to work in {place}?",
+                      f"Do you need a work permit to work in {place}?", f"Is there any reason you would not be authorized to work in {place}?", f"Are you authorized to work in a country other than {place}?",
+                      f"Will your work authorization in {place} expire?", "Do you need a work permit in Algeria?", "Do you have dependents over the age of 18?", "Are you 18 or younger?", "Are you 18-25?", "Are you 18 to 25?",
+                      "Do you have over 18 years of experience?", "Do you have at least 18 months of experience with Python?", "Are you at least 180 cm tall?",
+                      "Are you based in Algiers, Algeria?", "Are you currently based in Germany or willing to relocate?"):
+            self.assertIsNone(self.say(label, job=here), label)
+        for label in ("Are you at least 18 years of age?", "Are you 18 years old or older?", "Please confirm you are over 18", "I am 18 or older", "Do you currently reside in Algeria?",
+                      f"Are you legally authorized to work in {place} without the need for visa sponsorship?"):
+            self.assertEqual(self.say(label, job=here), "Yes", label)
+        asked = f"Are you authorized to work in {place}?"
+        for town, may, want in (("Atlanta, Georgia", "United States", None), ("Atlanta, Georgia", "Georgia", None), ("Tbilisi, Georgia", "Georgia", "Yes"), ("Albuquerque, New Mexico", "Mexico", "No"),
+                                ("Belfast, Northern Ireland", "Ireland", "No"), ("Belfast, Northern Ireland", "United Kingdom", "Yes")):
+            self.assertEqual(self.say(asked, job={**self.JOB, "location": town}, profile={"facts": {"work_in": [may]}}), want, (town, may))
+        for label, want in (("GitHub", True), ("Link to your GitHub profile", True), ("How do you use GitHub Copilot in your daily work?", False), ("Do you have experience with GitHub Actions?", False)):
+            got = apply.assist_form([{"id": "a", "type": "text", "label": label, "required": True}], {**self.PROFILE, "github": "https://github.com/example"}, [], "", self.JOB, None)
+            self.assertEqual("https://github.com/example" in (*got["values"].values(), *got["guesses"].values()), want, label)
+
+    def test_where_the_person_lives_and_may_work(self):
+        home = {**self.PROFILE, "city": "Oran", "region": "Oran Province"}
+        for label, want in (("Please indicate your current city, state, and country.", "Oran, Oran Province, Algeria"), ("What is your current city, state/province and country of residence?", "Oran, Oran Province, Algeria"),
+                            ("City, state, country", None), ("What city, state, and country do you plan to work from?", None), ("Please indicate your city, state, and country of birth", None),
+                            ("Please indicate your current employer's city, state, and country", None), ("Please indicate your current city, state, and country, and whether you would relocate", None)):
+            self.assertEqual(self.say(label, "text", (), home), want, label)
+        asked = "Please indicate your current city, state, and country."
+        self.assertEqual(self.say(asked, "text", (), {**home, "region": ""}), "Oran, Algeria", "marked for the person to check")
+        self.assertEqual(self.say(asked, "text", (), {**home, "region": "Oran"}), "Oran, Algeria")
+        self.assertIsNone(self.say(asked, "text", (), {**home, "city": ""}))
+        two = {**self.PROFILE, "facts": {"work_in": ["Algeria", "France"]}}
+        for label, want in (("In what countries do you have the unrestricted right to work?", "Algeria, France"), ("Which countries are you legally authorized to work in?", "Algeria, France"),
+                            ("In which countries are you eligible to work without sponsorship?", "Algeria, France"), ("In what countries have you worked?", None), ("In which countries would you like to work?", None),
+                            ("In what countries do you not have the right to work?", None), ("In which countries do you have the right to work, and on what basis?", None), ("Which countries are you a citizen of?", None),
+                            ("In which countries do you need sponsorship to work?", None), ("In which EU countries do you have the right to work?", None)):
+            self.assertEqual(self.say(label, "text", (), two), want, label)
+        self.assertIsNone(self.say("In what countries do you have the right to work?", "text", (), {"country": "Algeria"}), "where a person lives says nothing about permits")
+
+    def test_a_job_in_an_american_state(self):
+        asked = "Will you now or in the future require Acme to sponsor an immigration case in order to employ you?"
+        for place, want in (("San Francisco, California", "Yes"), ("Hybrid", None), ("London, New York", None), ("Tijuana, Baja California", None), ("Toronto, CA", None), ("California", None)):
+            self.assertEqual(self.say(asked, job={**self.JOB, "location": place}), want, place)
+        self.assertEqual(self.say(asked, profile={**self.PROFILE, "facts": {"work_in": ["United States"]}}, job={**self.JOB, "location": "Austin, Texas"}), "No")
+
+    def test_languages_to_tick(self):
+        some, all_that = ["English (ENG)", "Spanish (SPA)", "French (FRA)", "Arabic (ARA)"], "Language Skill(s) (Check all that apply)"
+        spoken = lambda *levels: {**self.PROFILE, "languages": [{"name": n, "level": x} for n, x in levels]}
+        both = spoken(("English", "Native"), ("French", "Intermediate"))
+        for label, want in ((all_that, ["English (ENG)", "French (FRA)"]), ("Which languages do you speak?", ["English (ENG)", "French (FRA)"]), ("Which languages do you speak fluently?", None),
+                            ("Which other languages do you speak?", None), ("Which languages would you like to learn?", None), ("Programming languages (check all that apply)", None), ("Which languages does your team speak?", None)):
+            self.assertEqual(self.say(label, "checkboxes", some, both), want, label)
+        for why, options, who in (("not offered", some, spoken(("English", "Native"), ("German", "Good"))), ("too little to say so unasked", some, spoken(("English", "Native"), ("French", "Basic"))),
+                                  ("two of them", [*some, "English (UK)"], both), ("says more", ["English (native speaker)", "French (FRA)"], both), ("nothing said", some, self.PROFILE)):
+            self.assertIsNone(self.say(all_that, "checkboxes", options, who), why)
+        field = {"id": "a", "type": "checkboxes", "multiple": True, "label": all_that, "required": True, "options": some}
+        self.assertEqual(apply.assist_form([field], both, [], "", self.JOB, None)["guesses"], {"a": ["English (ENG)", "French (FRA)"]})
+
+    def test_the_last_university_in_a_long_list(self):
+        asked = 'Which university are you currently attending or did you last attend? Please select "Other (School Not Listed)" if your school is not listed.'
+        some = ["Example College", "Sample University", "The University of Example", "University of Example at Sample", "Other (School Not Listed)"]
+        bsc, msc = {"title": "BSc Physics", "place": "University of Example", "dates": "2018 to 2021"}, {"title": "MSc Physics", "place": "Sample University", "dates": "2021 to 2023"}
+        say = lambda label, *schools, options=some: self.say(label, "select", options, {**self.PROFILE, "education": list(schools)})
+        self.assertEqual(say(asked, {"title": "CCNA", "place": "Cisco", "dates": "2025"}, bsc), "The University of Example")
+        self.assertEqual(say(asked, bsc, msc), "Sample University", "the last one, in any order")
+        self.assertEqual(say(asked, bsc, options=["Example University [IN]", "University of Example [England]"]), "University of Example [England]")
+        self.assertIsNone(say(asked, bsc, options=["University of Example [IN]", "University of Example [England]"]))
+        self.assertIsNone(say(asked, bsc, {**msc, "dates": ""}), "which was last isn't known")
+        self.assertIsNone(say(asked, {**bsc, "place": "University of Nowhere"}), "Other is for the person to say")
+        self.assertIsNone(say(asked, bsc, options=[*some, "University of Example"]), "two of them")
+        for label in ("Which university are you currently attending?", "Which university would you like to attend?", "Which university did you last visit with us?", "Which university did your referrer last attend?",
+                      "Which university did you last attend? If you didn't graduate, please say why."):
+            self.assertIsNone(say(label, bsc), label)
+
     def test_pay_needs_the_same_currency_and_period(self):
         for label, want in (("Desired annual salary (USD)", "20000 USD a year"), ("Salary expectation in EUR", None), ("Expected monthly salary", None)):
             self.assertEqual(self.say(label, "text", ()), want, label)

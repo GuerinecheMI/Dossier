@@ -34,7 +34,7 @@ The pictures show an invented person and invented companies.
 
 ## Status
 
-Dossier is in beta. The current version is 0.2. Please read this before you rely on it.
+Dossier is in beta. The current version is 0.3. Please read this before you rely on it.
 
 - The automated tests cover scoring, resumes, form filling and sending, on **sample forms only**. No real application has been sent with it yet, so watch the first few closely.
 - In a measurement on 28 December 2026, 81% of 300 random listings led to a form without help. On saved copies of 56 real forms, it filled in 237 of 238 name, contact and resume fields, but only about half of all required fields. The rest were mostly opinions, experience and consent, which are yours to answer.
