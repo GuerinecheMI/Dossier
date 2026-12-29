@@ -2,6 +2,8 @@
 
 ## Not released yet
 
+- Dossier finds companies by itself. A database of careers pages updates itself on GitHub every day, your copy downloads it once a day and reads the pages that suit you, and it learns more from your own searches. The list of companies kept by hand is gone.
+- Resumes, letters and answers use the job post's own words for what you have really done: "JS" becomes "JavaScript" when the post says so, and more of your matching work is shown. The checks no longer refuse such honest wording, and catch more made-up claims, such as years of experience your dates don't show.
 - Forms that ask for your education and past jobs are filled in from your profile, also when a form repeats them. A day that your profile doesn't have is never made up.
 - Your profile can hold your street, postal code and state, for forms that ask. They aren't on your resume.
 - More forms can be read: those built from closed-off components, such as SmartRecruiters', lists that a library draws in its own way, dropdowns with a search box, dates in several boxes, and forms in a frame of the same site.

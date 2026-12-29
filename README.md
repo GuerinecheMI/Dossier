@@ -7,8 +7,13 @@
 <p align="center">Finds jobs that match your profile, tailors your CV, and fills in the applications for you.</p>
 
 <p align="center">
+  <a href="https://github.com/GuerinecheMI/Dossier/releases"><img src="https://img.shields.io/github/v/release/GuerinecheMI/Dossier?include_prereleases&amp;filter=%21companies&amp;color=black" alt="Latest release"></a>
   <a href="https://github.com/GuerinecheMI/Dossier/actions/workflows/tests.yml"><img src="https://github.com/GuerinecheMI/Dossier/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/GuerinecheMI/Dossier/actions/workflows/installer.yml"><img src="https://github.com/GuerinecheMI/Dossier/actions/workflows/installer.yml/badge.svg" alt="Installer"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-black.svg" alt="License: MIT"></a>
+  <br>
+  <a href="#install"><img src="https://img.shields.io/badge/systems-Windows%20%7C%20Linux%20and%20macOS%20from%20source-black.svg" alt="Made for Windows first, runs on Linux and macOS from source"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/browsers-Chrome%20%7C%20Edge-black.svg" alt="Works with Chrome and Edge"></a>
   <img src="https://img.shields.io/badge/python-3.9%2B-black.svg" alt="Python 3.9 or newer">
 </p>
 
@@ -20,7 +25,7 @@ There is no account and no subscription. Your profile, resumes and applications 
 
 ## What it does
 
-- **Finds jobs.** It searches about 20 job sites and the careers pages of more than 130 companies, and you can add your own.
+- **Finds jobs.** It searches about 20 job sites and the careers pages of companies that hire remotely. It finds those companies by itself, and you can add your own.
 - **Explains every score.** Each job gets 0 to 100 points, with the reasons listed next to it.
 - **Tailors your resume.** A PDF or Word resume and a letter for each job, made only from what your profile says.
 - **Fills in forms.** It opens its own browser tabs and fills in Greenhouse, Lever, Ashby and Workable forms, and many forms on other sites if you allow it. If you prefer your own browser, use the extension.
@@ -121,8 +126,8 @@ No AI ever gets your name, email, phone or links. What it writes is checked agai
 ## Privacy
 
 - The program listens only on your own computer, and other websites are refused. The full extension doesn't listen at all.
-- There are no analytics and nothing is loaded from outside.
-- What leaves your computer: requests to job sites and companies' public pages, your GitHub name if you import from GitHub, the applications you send, and what the AI you chose needs.
+- There are no analytics, and no scripts or fonts are loaded from outside.
+- What leaves your computer: requests to job sites and companies' public pages, a daily download of the [company database](docs/companies.md) from GitHub, your GitHub name if you import from GitHub, the applications you send, and what the AI you chose needs.
 
 The full list is in [PRIVACY.md](PRIVACY.md).
 
@@ -133,6 +138,7 @@ Contributions are welcome, and small ones count: a careers page that isn't read,
 | Read | About |
 |---|---|
 | [Architecture](docs/architecture.md) | Which file does what, and how a job moves through Dossier |
+| [Companies](docs/companies.md) | How Dossier finds companies, and the database that updates itself |
 | [The full extension](docs/full-extension.md) | How the program runs inside the browser |
 | [Auto-apply](docs/auto-apply.md) | How the program and the extension talk to each other |
 | [The app's own browser](docs/own-browser.md) | How Dossier opens and runs its own tabs |

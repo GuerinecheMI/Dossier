@@ -18,6 +18,8 @@ Rules it keeps:
 
 SmartRecruiters is left out: its robots.txt closes its list to programs. That costs large employers such as Sopra Steria and Nagarro.
 
+This is about the form for a job Dossier already has. Which careers pages it reads to find jobs is in [companies.md](companies.md). A form found here can also teach it a new careers page.
+
 ## What `form.js` can read
 
 - Open shadow roots, through `all`, `up`, `closest` and `get`. Use those and not `querySelectorAll`, `parentElement` or `closest` on anything that may be in a component. Closed roots can't be read.

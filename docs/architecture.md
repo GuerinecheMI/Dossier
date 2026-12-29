@@ -13,6 +13,7 @@ See [full-extension.md](full-extension.md).
 ```mermaid
 flowchart LR
   sites[Job sites and careers pages] --> program[Program: finds, scores, writes, decides]
+  companies[Company database on GitHub] -- once a day --> program
   program <--> interface[Interface at 127.0.0.1:8765]
   program <--> extension[Browser extension]
   extension --> form[Application form]
@@ -28,7 +29,9 @@ flowchart LR
 | `installer/windows/dossier.iss`, `tools/build_installer.py` | The Windows installer. See [installer.md](installer.md) |
 | `app/core.py` | Text cleaning, scoring, letters, matching form fields. No network, no database |
 | `app/sources.py`, `app/feeds.py` | The list of job sites and their parsers |
-| `app/boards.py`, `app/companies.py` | Careers pages: the systems they use, and the built-in companies. Add one line to add a company |
+| `app/boards.py` | Careers pages: the systems they use and how each is read |
+| `app/companies.py` | Which careers pages to read: the database from GitHub, and the pages found in this copy's own jobs. See [companies.md](companies.md) |
+| `tools/find_companies.py`, `.github/workflows/companies.yml` | Make that database, every day on GitHub |
 | `app/reader.py` | Reads addresses politely: one request at a time for each site, half a second apart |
 | `app/skills.py` | The skills list, and reading what a post asks for |
 | `app/resume.py`, `app/pdf.py`, `app/docx.py` | A resume for each job. See [resumes.md](resumes.md) |

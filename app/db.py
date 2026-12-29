@@ -14,6 +14,7 @@ FOLDERS = ("inbox", "shortlist", "ready", "applied", "interview", "offer", "reje
 SENT = ("applied", "interview", "offer", "rejected")
 APPLY_STATES = ("queued", "filling", "submitting", "applied", "questions", "needs_you", "unsure")
 PRIVATE = ("token", "token_own", "ai_keys")  # never in a backup, never taken from one, kept when one is restored
+KEPT = PRIVATE + ("companies",)  # the downloaded list of companies is public, but it needn't be in a backup either
 RESUME_FILE = "resume.pdf"  # the PDF uploaded for auto-apply, next to the database
 SENT = ("applied", "interview", "offer", "rejected")
 BATCH = 50
@@ -25,6 +26,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   letter TEXT DEFAULT '', notes TEXT DEFAULT '', approved_at TEXT, applied_at TEXT, created_at TEXT NOT NULL, form TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS looked (company TEXT PRIMARY KEY, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS trails (job_id INTEGER PRIMARY KEY, at TEXT NOT NULL, why TEXT DEFAULT '', place TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS pages (key TEXT PRIMARY KEY, url TEXT NOT NULL, name TEXT DEFAULT '', learned INTEGER DEFAULT 0, score INTEGER DEFAULT 0,
+  gone INTEGER DEFAULT 0, read_at TEXT DEFAULT '');
 CREATE INDEX IF NOT EXISTS jobs_twin ON jobs(twin);
 CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status, blocked, score);
 CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL, at TEXT NOT NULL, what TEXT NOT NULL);
@@ -67,6 +70,7 @@ def twin_key(title, company):
 
 class Store:
     logos = False  # True once app/logos.py has made its table
+    pages = None  # what companies.greenhouse() keeps in memory
 
     def __init__(self, folder):
         self.folder = Path(folder)
@@ -216,7 +220,7 @@ class Store:
     # ----- backup -----
     def dump(self):
         tables = {t: self.rows(f"SELECT {','.join(c)} FROM {t}") for t, c in TABLES.items()}
-        tables["store"] = [r for r in tables["store"] if r["name"] not in PRIVATE]
+        tables["store"] = [r for r in tables["store"] if r["name"] not in (*KEPT, "pages_upto")]
         return {"app": "dossier", "version": 1, "made_at": now(), "tables": tables}
 
     def load(self, data):
@@ -224,9 +228,9 @@ class Store:
             raise ValueError("That file isn't a Dossier backup")
         with self.lock, self.con:  # one transaction: a bad file changes nothing
             for table, cols in TABLES.items():
-                self.con.execute(f"DELETE FROM {table}" + (" WHERE name NOT IN ('token','token_own','ai_keys')" if table == "store" else ""))
+                self.con.execute(f"DELETE FROM {table}" + (f" WHERE name NOT IN {KEPT}" if table == "store" else ""))
                 for r in data["tables"].get(table, []):
-                    if table == "store" and r.get("name") in PRIVATE:
+                    if table == "store" and r.get("name") in (*KEPT, "pages_upto"):  # without the last one, companies.learn() reads all the restored jobs
                         continue
                     if table == "jobs" and (r.get("status") not in FOLDERS or not re.match(r"https?://", r.get("url") or "")):
                         raise ValueError("The backup holds a job Dossier can't read")
@@ -239,7 +243,8 @@ class Store:
     def wipe(self):
         with self.lock:
             with self.con:
-                for table in (*TABLES, "looked", "trails"):
+                for table in (*TABLES, "looked", "trails", "pages"):
                     self.con.execute(f"DELETE FROM {table}")
+            self.pages = None
             self.con.execute("VACUUM")
             (self.folder / RESUME_FILE).unlink(missing_ok=True)

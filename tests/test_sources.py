@@ -1,13 +1,15 @@
 """Reading many job sources at once. Run with: python -m unittest discover tests"""
 import json
 import sys
+import tempfile
 import threading
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app import boards, reader, sources  # noqa: E402
+from app import boards, companies, reader, sources  # noqa: E402
+from app.db import Store  # noqa: E402
 
 WANT = {"searches": [], "job_types": [], "country": "Algeria", "regions": ["Africa", "EMEA"], "boards": []}
 
@@ -34,11 +36,17 @@ class ReadAll(unittest.TestCase):
 
 
 class Companies(unittest.TestCase):
-    LIST = [("One", "https://job-boards.greenhouse.io/one"), ("Two", "https://job-boards.greenhouse.io/two")]
+    LIST = {"version": 1, "made_at": "2026-12-29T03:00:00Z", "companies": [{"name": n, "url": f"https://job-boards.greenhouse.io/{n.lower()}", "jobs": 1, "places": []} for n in ("One", "Two")]}
 
     def read(self, answer, **want):
-        with mock.patch.object(sources, "COMPANIES", self.LIST), mock.patch.object(boards, "get", side_effect=answer):
-            return sources.fetch_companies({**WANT, **want})
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        store = Store(temp.name)
+        try:
+            with mock.patch.object(companies, "download", return_value=json.dumps(self.LIST).encode()), mock.patch.object(boards, "get", side_effect=answer):
+                return sources.fetch_companies({**WANT, "store": store, **want})
+        finally:
+            store.con.close()
 
     def test_keeps_remote_jobs_from_anywhere_and_local_jobs_near_you(self):
         jobs = self.read(lambda url: gh("Worldwide", "Remote, United States", "Remote", "Home based - EMEA", "Office in Berlin", "Algiers, Algeria"))
@@ -65,11 +73,6 @@ class Companies(unittest.TestCase):
     def test_skips_boards_you_added_yourself(self):
         jobs = self.read(lambda url: gh("Worldwide"), boards=["https://boards.greenhouse.io/one/jobs/5"])
         self.assertEqual([j["company"] for j in jobs], ["Two"])
-
-    def test_every_listed_company_is_a_board_we_can_read(self):
-        found = [sources.read_board(url) for _, url in sources.COMPANIES]
-        self.assertNotIn(None, found)
-        self.assertEqual(len(found), len(set(found)))
 
 
 class Himalayas(unittest.TestCase):

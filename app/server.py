@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import ai, apply, applyqueue, core, desk, docx, facts, finder, launch, newcomer, pdf, resume, skills, sources, trail
+from . import ai, apply, applyqueue, companies, core, desk, docx, facts, finder, launch, newcomer, pdf, resume, skills, sources, trail
 from .db import FOLDERS, SENT, now
 
 try:
@@ -211,14 +211,30 @@ class App:
                     print("Automatic search failed:", e)
                 try:
                     if not self.fetching["running"]:
-                        while finder.look(self) and not self.fetching["running"]:
-                            pass
-                        while trail.look(self) and not self.fetching["running"]:
-                            pass
+                        self.look_for_forms()
                 except Exception as e:
                     print("Looking for application forms failed:", e)
                 time.sleep(600)
         threading.Thread(target=loop, daemon=True).start()
+
+    def look_for_forms(self):
+        for look in (finder.look, trail.look):
+            some = False
+            try:
+                while look(self):
+                    some = True
+                    if self.fetching["running"]:
+                        break
+            finally:
+                if some:
+                    self.learn()
+
+    def learn(self):
+        """The careers pages behind the jobs are for the next search, so a failure there never stops this one."""
+        try:
+            companies.learn(self.store)
+        except Exception as e:
+            print("Learning companies from jobs failed:", e)
 
     def start_fetch(self):
         with self.fetch_lock:
@@ -232,7 +248,8 @@ class App:
             profile, settings = self.profile, self.settings
             prefs = profile["preferences"]
             want = {"searches": prefs["searches"] or prefs["titles"], "job_types": prefs["job_types"], "country": profile["country"],
-                    "regions": prefs["regions"], "elsewhere": prefs.get("elsewhere", True), "boards": settings["boards"]}
+                    "regions": prefs["regions"], "elsewhere": prefs.get("elsewhere", True), "boards": settings["boards"],
+                    "store": self.store, "practice": bool(self.practice)}
             plan = [(name, lambda f=fetch: f(want)) for key, (name, fetch) in sources.FEEDS.items() if settings["feeds"].get(key)]
             plan += [(sources.read_board(b)[1], lambda b=b: sources.fetch_board(b)) for b in settings["boards"]]
             self.fetching.update(step=f"Reading {len(plan)} sources", total=len(plan))
@@ -245,6 +262,7 @@ class App:
                 self._logos("note", found)
                 self.fetching["results"].append(row)
                 self.fetching["step"] = f"Read {name}, {len(self.fetching['results'])} of {len(plan)}"
+            self.learn()  # before the oldest jobs go
             self.store.drop_stale()
             self.store.put("last_fetch", now())
         finally:
