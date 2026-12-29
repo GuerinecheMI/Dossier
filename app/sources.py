@@ -3,10 +3,10 @@ import json
 import re
 import time
 import urllib.parse
+from urllib.error import HTTPError
 
-from . import feeds
+from . import companies, feeds
 from .boards import BOARDS, KNOWN, fetch_board, parse_ashby, parse_greenhouse, parse_lever, read_board  # noqa: F401
-from .companies import COMPANIES
 from .core import location_fit, role_of
 from .reader import REMOTE, Found, gather, get, job, names, read_all, read_xml, remote  # noqa: F401
 
@@ -126,21 +126,39 @@ FEEDS = {
 
 
 def fetch_companies(want):
-    """Every company in companies.py: remote jobs from anywhere, and office jobs only where you live.
+    """The careers pages that companies.py chooses: remote jobs from anywhere, and office jobs only where you live.
 
-    Without `elsewhere`, remote jobs limited to other places are left out too. A limit such as “Remote, United States” stays in the location, so scoring can use it."""
-    mine = {read_board(b) for b in want.get("boards", [])}
-    plan = [(name, lambda n=name, u=url: fetch_board(u, n)) for name, url in COMPANIES if read_board(url) not in mine]
-    jobs, silent, error = Found(), [], ""
-    for name, found, problem in read_all(plan):
-        if problem:
-            silent.append(name)
+    Without `elsewhere`, remote jobs limited to other places are left out too. A limit such as “Remote, United States” stays in the location, so scoring can use it.
+    want["store"] is the database that holds the pages."""
+    jobs, silent, gone, error, store = Found(), [], set(), "", want.get("store")
+    if want.get("practice") or not store:
+        jobs.note = "Careers pages aren't read in the practice copy"
+        return jobs
+    listed = companies.refresh(store)
+    pages = {p["key"]: p for p in companies.choose(store, want)}
+
+    def read(p):
+        try:
+            return fetch_board(p["url"], p["name"])
+        except HTTPError as e:
+            if e.code in (404, 410):
+                gone.add(p["key"])
+            raise
+    for key, found, problem in read_all([(key, lambda p=p: read(p)) for key, p in pages.items()]):
+        if problem and key not in gone:
             error = problem
+        if problem:
+            silent.append(key)
         jobs += [j for j in found if want.get("elsewhere", True) and REMOTE.search(j["location_full"] + " " + j["title"]) or location_fit(j["location_full"], {"regions": want.get("regions", [])}, want.get("country", "")) != "closed"]
-    if plan and len(silent) == len(plan):
-        raise OSError(f"No company answered. The last one said {error}")
-    if silent:
-        jobs.note = "No answer from " + ", ".join(sorted(silent))
+    if len(silent) < len(pages):  # when nobody answered, it's the connection, and that says nothing about the pages
+        companies.note_read(store, [(p, key not in silent) for key, p in pages.items()], gone)
+    elif pages and listed:
+        raise OSError(f"No company answered. The last one said {error or 'that its page is gone'}")
+    quiet = sorted(pages[key]["name"] for key in silent if key not in gone)
+    if not listed:
+        jobs.note = "The list of companies on GitHub couldn't be reached" + (", so only pages found in earlier jobs were read" if pages else ". The next search tries again")
+    elif quiet:
+        jobs.note = "No answer from " + ", ".join(quiet[:20]) + (f" and {len(quiet) - 20} more" if len(quiet) > 20 else "")
     return jobs
 
 

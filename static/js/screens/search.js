@@ -77,7 +77,7 @@ export default {
     const parts = h("div", { class: "panel parts" }, part("What you want", "Every job is scored against this and your profile.", want), part("Job sites", onoff, auto, feeds));
     /* Outside the watched form, so typing a link there doesn't count as an unsaved change. */
     const others = h("div", { class: "panel parts" },
-      part("Company career pages", "Dossier reads these pages directly, often before a job reaches the big sites. It works with Greenhouse, Lever, Ashby, Workable, Teamtailor, Personio, BambooHR, Breezy, Pinpoint, Rippling and Homerun.", boards, add),
+      part("Company career pages", "Dossier keeps its list of companies up to date by itself, learns new ones from your searches, and reads any career page you add here. These pages are read directly, often before a job reaches the big sites. It works with Greenhouse, Lever, Ashby, Workable, Teamtailor, Personio, BambooHR, Breezy, Pinpoint, Rippling, Recruitee and Homerun.", boards, add),
       part("LinkedIn and Indeed", "They have no open feed, so Dossier can't read them for you. You can still keep jobs from there.",
         h("ol", { class: "howto" }, h("li", {}, "Open a job on LinkedIn, Indeed or any other site."), h("li", {}, "Press the Dossier button in your browser, then Save this job."), h("li", {}, "It lands in your shortlist.")),
         h("p", {}, h("a", { class: "link", href: "#/settings" }, "Set up the browser extension"))));

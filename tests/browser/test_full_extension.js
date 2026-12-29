@@ -21,12 +21,18 @@ const SITES = {
   "remotive.com": () => JSON.stringify({ jobs: Array.from({ length: 600 }, (_, i) => ({ title: `Network technician ${i}`, company_name: `Sample Co ${i}`, url: `https://remotive.com/jobs/${i}`, candidate_required_location: "Worldwide",
     job_type: "full_time", publication_date: new Date().toISOString(), description: text, company_logo: i < 3 ? "https://remotive.com/logo.png" : "" })) }),
   "jobicy.com": () => JSON.stringify({ jobs: [{ jobTitle: "Support engineer", companyName: "Other Co", url: "https://jobicy.com/jobs/1", jobGeo: "Anywhere", jobType: ["Part-Time"], pubDate: "2026-12-01 10:00:00", jobDescription: text }] }),
+  // The list of companies, as GitHub gives it: a release's file is sent on to another site, and neither says that other pages may read it.
+  "github.com": (req, res) => { if (req.url === LIST) res.writeHead(302, { Location: `https://release-assets.githubusercontent.com${STORED}` }).end(); },
+  "release-assets.githubusercontent.com": (req, res) => { if (req.url === STORED) res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=companies.json" }).end(COMPANIES); },
 };
+const LIST = "/GuerinecheMI/Dossier/releases/download/companies/companies.json", STORED = "/github-production-release-asset/1/2?sig=sample&se=2026";
+const COMPANIES = JSON.stringify({ version: 1, made_at: "2026-12-29T03:00:00Z", companies: [{ name: "Acme Säure", url: "https://jobs.lever.co/acme", jobs: 12, places: ["Remote, EMEA", "Worldwide"] }] });
 execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=sample", "-keyout", path.join(temp, "key"), "-out", path.join(temp, "cert")], { stdio: "ignore" });
 const site = https.createServer({ key: fs.readFileSync(path.join(temp, "key")), cert: fs.readFileSync(path.join(temp, "cert")) }, (req, res) => {
   asked.push({ host: req.headers.host, url: req.url, cookie: req.headers.cookie });
   if (req.url === "/logo.png") return res.setHeader("Content-Type", "image/png"), res.end(pixel);
-  const body = SITES[req.headers.host]?.(req);
+  const body = SITES[req.headers.host]?.(req, res);
+  if (res.headersSent) return;
   res.statusCode = body ? 200 : 404;
   res.end(body || "Nothing here");
 });
@@ -138,6 +144,46 @@ const cases = {
       assert((await x.bytes(logo)).equals(pixel), "the logo is kept too");
       console.log(`     the slowest answer during the search took ${slowest} ms`);
     } finally { await x.close(); }
+  },
+
+  async "the list of companies is read from GitHub, which sends the engine on to another site"() {
+    // A source of its own, so this looks at the engine and the permissions, whatever the program does with the list.
+    const added = `
+
+def _listed(want):
+    import json
+    from .reader import get, job
+    return [job("Listed", c["name"], c["name"], c["url"], c["places"][0]) for c in json.loads(get("https://github.com${LIST}"))["companies"]]
+
+
+FEEDS["listed"] = ("Listed", _listed)
+`;
+    const read = async (change) => {
+      const x = await open(folder(), (at) => { fs.appendFileSync(path.join(at, "engine", "program", "app", "sources.py"), added); change(at); });
+      try {
+        await x.context.addCookies(["github.com", "release-assets.githubusercontent.com"].map((domain) => ({ name: "session", value: "secret", domain, path: "/", secure: true, sameSite: "None" })));
+        await feeds(["listed"])(x);
+        await x.api("PUT", "/api/profile", PERSON);
+        asked.length = 0;
+        await x.api("POST", "/api/fetch");
+        const done = await until(async () => { const s = await x.api("GET", "/api/state"); return !s.fetching.running && s; }, 60000, "for the search");
+        return { row: done.fetching.results.find((r) => r.name === "Listed"), jobs: (await x.api("GET", "/api/jobs?folder=all")).jobs, asked: asked.filter((a) => [LIST, STORED].includes(a.url)) };
+      } finally { await x.close(); }
+    };
+    const good = await read(() => {});
+    assert.strictEqual(good.row.error, "");
+    assert.deepStrictEqual(good.jobs.map((j) => [j.company, j.location]), [["Acme Säure", "Remote, EMEA"]]);
+    assert(good.asked.some((a) => a.host === "github.com") && good.asked.some((a) => a.host === "release-assets.githubusercontent.com"), "it was sent on");
+    assert(good.asked.every((a) => !a.cookie), "no cookies");
+    // Each of the two permissions is needed.
+    for (const host of ["github.com", "release-assets.githubusercontent.com"]) {
+      const without = await read((at) => {
+        const file = path.join(at, "manifest.json"), m = JSON.parse(fs.readFileSync(file, "utf8")), left = m.host_permissions.filter((h) => h !== `https://${host}/*`);
+        assert.strictEqual(left.length, m.host_permissions.length - 1);
+        fs.writeFileSync(file, JSON.stringify({ ...m, host_permissions: left }));
+      });
+      assert.match(without.row.error, /wasn't allowed to read it/, `without ${host}`);
+    }
   },
 
   async "a practice copy is empty, and leaves the real one alone"() {

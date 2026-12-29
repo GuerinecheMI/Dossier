@@ -19,7 +19,7 @@ To see Dossier the way a new user does, open Settings and press **Open a practic
 **Step by step:**
 
 1. **Profile:** check it first. Every score, letter, CV and form answer comes from it.
-2. **Find new jobs:** happens by itself every 12 hours, or press the button. It reads the job sites and career pages listed in Where to look.
+2. **Find new jobs:** happens by itself every 12 hours, or press the button. It reads the job sites listed in Where to look, the careers pages you added there, and those of companies that suit you. Dossier [finds the companies by itself](companies.md).
 3. **Jobs:** press Shortlist or Skip. The arrow keys move, `a` shortlists, `s` skips, `z` undoes and `x` selects several. Press `?` for all shortcuts and Ctrl+K to find anything.
 4. **Shortlist:** the letter is already written. Read it in the Letter tab, edit it, then press Approve.
 5. **Ready to send:** with auto-apply on, it's sent for you. Otherwise open the job page, fill in the form, attach your CV, check it and submit.
@@ -75,7 +75,7 @@ The app fills in forms without it. Use it if you want that to happen in your eve
 - Everything is in `dossier.db`. If you used the Windows installer, it's in `%LOCALAPPDATA%\Dossier`. Otherwise it's in the `data` folder next to `dossier.py`, which is in `.gitignore`, so it won't end up on GitHub. Settings shows the exact place.
 - Moving from a copy you started from its folder to the installed one: save a backup in Settings first, then restore it in the new one.
 - The server only answers this computer, and other websites are refused.
-- The only things sent out are requests to the job sites and to the public pages of companies whose jobs you have, your GitHub name to GitHub when you ask for your GitHub profile, and your applications when auto-apply is on. Himalayas gets your search words and country, and 4 day week gets your country. The others get no details about you.
+- The only things sent out are requests to the job sites and to companies' public pages, a daily download of the company database from GitHub, your GitHub name to GitHub when you ask for your GitHub profile, and your applications when auto-apply is on. Himalayas gets your search words and country, and 4 day week gets your country. The others get no details about you.
 - The file isn't encrypted. Use BitLocker or a similar tool if other people use this computer.
 - Settings has backup, restore and delete everything.
 

@@ -2,6 +2,7 @@
 import html
 import re
 from collections import Counter
+from datetime import date
 from functools import lru_cache
 from html.parser import HTMLParser
 
@@ -447,16 +448,187 @@ def facts_blob(profile):
     return "\n".join(str(p) for p in parts)
 
 
+# Known under a broader name in skills.py, but products, practices or job titles of their own: whoever has only used Zabbix hasn't used Nagios.
+# These count only when the profile names them. The broader name ("network monitoring") may still be said of them.
+OWN_THING = set("""nagios;zabbix;prtg;solarwinds;ipsec;wireguard;openvpn;fortinet;fortigate;palo alto networks;pfsense;freepbx;freeswitch;3cx;volte;gpon;ftth;lorawan;
+yocto;buildroot;embedded c++;esp8266;esp-idf;systemverilog;ros2;swiftui;rstudio;spring boot;springboot;angularjs;sveltekit;scrapy;beautifulsoup;yolov5;yolov8;looker studio;pyspark;
+eks;gke;aks;ubuntu;debian;rhel;red hat enterprise linux;centos;vsphere;esxi;aws lambda;elasticsearch;kibana;logstash;istio;firestore;pl/sql;microsoft entra;entra id;azure ad;azure active directory;
+memoq;trados;sdl trados;memsource;pki;object detection;image processing;tdd;test-driven development;system design;distributed systems;equity research;valuation;cold calling;photo editing;
+2d animation;3d animation;enterprise sales;saas sales;b2b saas sales;people management;team management;internal audit""".replace("\n", "").split(";"))
+# And these don't prove the name they are filed under either.
+OTHER_THING = set("esp8266;embedded c++;angularjs;elasticsearch;kibana;logstash;microsoft entra;entra id;azure ad;azure active directory;photo editing;system design;distributed systems;equity research;valuation;looker studio".split(";"))
+PERSON = re.compile(r"(?:engineer|developer|administrator|sysadmin|dba|manager|master|analyst|scientist|designer|writer|editor|translator|interpreter|proofreader|accountant|bookkeeper|executive|partner|bp)$", re.I)
+# What a tool is made of has been used by whoever used the tool. Other names in TECH are products: one never stands for another.
+WITHIN = {"JavaScript", "Python", "PHP", "Ruby", "Java", "SQL", "CSS", "C", "Git"}
+FIXED = re.compile(r"\b(?:fix(?:e[ds]|ing)?|repair\w*|diagnos\w*|debug\w*) (?!price|term|rate|asset|income|line|cost)\w", re.I)
+NETWORK = re.compile(r"\b(?:network\w*|routers?|switches|wi-?fi|lan|modems?)\b", re.I)
+LISTED = re.compile(r"(?:^\s*(?:skills|tools): |built with: )(.*?)\.?$", re.I | re.M)
+LINK = re.compile(r"\S*(?:://|www\.|@)\S*")
+
+_squash = lambda s: re.sub(r"[^a-z0-9+#]", "", s.lower())
+
+
+def _mentions(text):
+    """[(skill, the words used for it)]"""
+    return [(name, words) for name, _, words in skills._scan_skills(text)]
+
+
+@lru_cache(maxsize=256)
+def _known(source):
+    """(the spellings a source uses, the skills those are, what these demonstrate)."""
+    said = _mentions(source)
+    whole = [x for m in LISTED.finditer(source) for x in m[1].split(",")] + source.splitlines()
+    pieces = [(x.strip(), True) for x in whole] + [(x.strip(), x.strip()[:1].isupper()) for x in re.split(r"[:,;|/\n]", source)]
+    for piece, sure in pieces:
+        # "word" or "access" in a sentence isn't a program. As an entry of its own, or with a capital, it is.
+        if piece and len(piece) <= 60 and (sure or piece.lower() not in skills.RULES):
+            name = "Node.js" if piece in ("Node", "node") and sure else skills.canonical(piece)
+            if name in skills._category:
+                said.append((name, piece))
+    if re.search(r"\bNode (?:backend|server|api|app|service)s?\b", source):
+        said.append(("Node.js", "Node"))
+    names = {name for name, alias in said if alias.lower() not in OTHER_THING}
+    if FIXED.search(source):
+        names.add("Troubleshooting")
+    return {_squash(alias) for _, alias in said}, names, set().union(*(skills.related(n) for n in names)) if names else set()
+
+
+def backed(name, alias, source):
+    """Whether a source shows this skill under any of its names. A related tool doesn't count."""
+    low, (spelled, names, shown) = alias.lower(), _known(source)
+    if _squash(alias) in spelled:
+        return True
+    if (low in skills.RULES and name not in TECH) or name in AMBIGUOUS:  # also ordinary words: "I go to university" doesn't show Go
+        if len(alias) > 2 and re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", source):
+            return True
+    elif has_term(alias, source):
+        return True
+    if PERSON.search(alias):  # a job title: "network and embedded engineer" holds "network engineer", knowing networks doesn't
+        return re.search(r"(?<!\w)" + r"(?:\W+\w+){0,3}?\W+".join(re.escape(w) for w in low.split()) + r"(?!\w)", source, re.I) is not None
+    if low in OWN_THING:
+        return False
+    return name in names or (name in shown and (name in WITHIN or not any(skills.canonical(t) == name for t in TECH)))
+
+
+# "I haven't used Angular yet." is no claim. Only this plain form, as a whole clause: "there is no project where I haven't used it" is one.
+UNUSED = re.compile(r"(?:(?<=[.;:!?\n] )|(?<=\n)|(?<=, )|^)(?:(?:but|and|though|although|while) )?I(?: have not|'ve not| haven't| have never|'ve never)(?: yet)? (?:used|worked with|tried|learned|learnt) "
+                    r"([^.,;:!?\n]{1,60}?|[^,;:!?\s]{1,30}?)(?: yet| before| so far)?(?=\.?\s*$|\.\s|[;!\n]|,? but\b|, (?:and|so)\b)", re.I | re.M)
+
+
+def _without_gaps(text):
+    known = lambda x: skills.canonical(x) in skills._category
+    return UNUSED.sub(lambda m: " " if all(known(x) for x in re.split(r" or ", m[1])) else m[0], text.replace("’", "'"))
+
+
+# Years: said outright in the profile, or counted from the dates of the work they are about.
+YEAR_WORDS = {w: i for i, w in enumerate(NUMBERS, 1)}
+SPAN = re.compile(r"\b(?:(?P<more>over|more than) )?(?P<said>(?P<n>\d+(?:\.\d+)?|" + "|".join(NUMBERS) + r")(?:\+| plus)?[ -]?(?:years?|yrs?)|(?:a )?decades?)(?!\w)", re.I)
+CLAUSE = re.compile(r"[.;:!?]+(?=\s|$)|,\s|\n|\s[-–—]\s")
+PLAIN = set("""a an the i i've i'm my me have has had been be am was with of for in as at to on and or over more than plus about total now already experience experienced work worked working spent spend
+year years yr yrs hands-on also which that this where it is by from during across using use used doing bring having""".split())
+MONTHS = {m: i for i, names in enumerate("jan;feb fév;mar;apr avr;may mai;jun juin;jul juil;aug aoû;sep;oct;nov;dec déc".split(";"), 1) for m in names.split()}
+DATE = re.compile(r"(?:\b(?P<name>" + "|".join(sorted(MONTHS, key=len, reverse=True)) + r")[a-zûéè]*\.? |\b(?P<before>0?[1-9]|1[0-2])[/.])?(?<!\d)(?P<year>(?:19|20)\d\d)(?:-(?P<after>0[1-9]|1[0-2]))?(?!\d)", re.I)
+STILL = re.compile(r"\b(?:present|now|current(?:ly)?|today|ongoing|since|aujourd'hui|présent|heute)\b", re.I)
+
+
+def _months(dates):
+    """The months that dates such as "March 2021 - April 2024" cover. Empty when they can't be read for sure."""
+    found, today = list(DATE.finditer(str(dates or ""))), date.today()
+    ends = [(int(m["year"]) * 12, MONTHS.get((m["name"] or "").lower()) or int(m["before"] or m["after"] or 0)) for m in found]
+    if len(ends) == 1 and STILL.search(str(dates)):
+        ends.append((today.year * 12, today.month))
+    if len(ends) != 2:
+        return set()
+    (first, a), (last, b) = ends
+    return set(range(first + max(a, 1), min(last + (b + 1 if b else 1), today.year * 12 + today.month + 1)))
+
+
+def _years(m):
+    word = (m["n"] or "10").lower()
+    return YEAR_WORDS.get(word) or float(word)
+
+
+def _about(clause, source):
+    """Whether a source covers everything a clause about years names: "3 years of React" needs React, not just any work."""
+    for name, alias in _mentions(clause):
+        if not backed(name, alias, source):
+            return False
+        clause = clause.replace(alias, " ")
+    words = [w for w in re.findall(r"[^\W\d_][\w+#'-]*", clause.lower()) if w not in PLAIN and w not in YEAR_WORDS]
+    return all(re.search(r"(?<!\w)" + re.escape(re.sub(r"(?:ment|ing|ed|es|s|ers?|ors?)$", "", w) if len(w) > 5 else w), source, re.I) for w in words)
+
+
+def _unshown_years(text, source, profile):
+    """(year counts that nothing backs up, the text without any year counts)."""
+    if not SPAN.search(text):
+        return [], text
+    work = [("\n".join(str(x) for v in e.values() for x in (v if isinstance(v, list) else [v])), _months(e.get("dates"))) for e in profile.get("experience", [])]
+    said = [(line, _years(m)) for line in source.splitlines() for m in SPAN.finditer(line)]
+    if profile.get("years_experience"):
+        said.append((" ".join([profile.get("headline") or ""] + [e.get("title") or "" for e in profile.get("experience", [])]), float(profile["years_experience"])))
+    plain = lambda s: " " + " ".join(re.findall(r"[^\s.,;:!?()]+", s.lower())) + " "
+    flat, out = plain(source), []
+    for clause in CLAUSE.split(text):
+        for m in SPAN.finditer(clause):
+            rest, need = clause.replace(m[0], " "), _years(m)
+            enough = lambda have: have > need if m["more"] else have >= need
+            months = set().union(*(span for about, span in work if span and _about(rest, about)))
+            if plain(clause) not in flat and not enough(len(months) / 12) and not any(enough(n) and _about(rest, line) for line, n in said):
+                out.append(m["said"])
+    return out, re.sub(r" {2,}", " ", SPAN.sub(" ", text))
+
+
+# An employer or a tool that the person claims by name. The post may name it, the profile has to.
+NAME = r"[A-Z][\w+#&-]*"
+EMPLOYER = re.compile(rf"\b(?:worked|employed|interned|volunteered|freelanced|my (?:\w+ )?(?:job|role|position|internship))(?: [\w-]+){{0,6}}? (?:at|for|by) (?:the )?({NAME}(?: {NAME})*)")
+USED = re.compile(r"\bI(?:'ve| have)?(?: (?:also|already|often|daily|really|personally|recently))? (used?|know|worked with|work with|mastered|ran|run|configured|administered|deployed|maintained|supported)\b"
+                  r"((?:(?!\b(?:you|your|I'd|would|want|like to|this (?:role|job)|the (?:role|job|post))\b)(?:[^.;!?\n]|\.(?=\w)))*)")
+
+
+def _claimed_names(text, source, job):
+    out, company = [], job.get("company") or ""
+    for m in EMPLOYER.finditer(text):
+        if not text[:m.start()].endswith("be ") and not all(has_term(w, source) for w in m[1].split()):
+            out.append(m[1])
+    for m in USED.finditer(text):
+        for w in re.findall(rf"(?<![\w.]){NAME}", m[2]):
+            if w.lower() in skills.RULES and skills.category(w) != "Languages":  # Go and Rust aren't always seen as tools. After "I use" they are
+                out += [] if backed(skills.canonical(w), w, source) else [w]
+            elif w != "I" and not has_term(w, source) and (has_term(w, job.get("description") or "") or (m[1] != "know" and has_term(w, company))):
+                out.append(w)
+    return out
+
+
+def review(text, source, job, profile):
+    """(what a text claims that the source doesn't back up, the text without what was settled here). Both the letters and the AI's texts go through this."""
+    text = _without_gaps(re.sub(r"[ \t]+", " ", LINK.sub(" ", text)))  # a link to github.com isn't a claim
+    years, text = _unshown_years(text, source, profile)
+    body = text
+    for name in (job.get("title"), job.get("company")):
+        if name:
+            body = re.sub(r"(?<!\w)" + re.escape(name) + r"(?!\w)", " ", body, flags=re.I)
+    found, fine = {}, []
+    for name, alias in _mentions(body) + [(skills.canonical(t), t) for t in TECH if t not in AMBIGUOUS and has_term(t, body)]:
+        ok = backed(name, alias, source)
+        if ok and name == "Troubleshooting" and re.search(r"\bnetwork " + re.escape(alias), body, re.I):
+            ok = bool(NETWORK.search(source))
+        if ok:
+            fine.append(alias)
+        elif not any(alias.lower() in x.lower() for x in found.get(name, [])):
+            found.setdefault(name, []).append(alias)
+    for alias in sorted(set(fine), key=len, reverse=True):
+        cut = re.compile(r"(?<![\w+#])" + re.escape(alias) + r"(?![\w+#])")
+        text, body = cut.sub(" ", text), cut.sub(" ", body)
+    out = [a for aliases in found.values() for a in aliases] + years
+    out += [n for n in _claimed_names(text, source, job) if not any(has_term(n, x) for x in out)]
+    return list(dict.fromkeys(out)), body
+
+
 def unsupported_claims(text, profile, job):
-    """Tools and years of experience that a letter mentions but the profile doesn't back up."""
-    blob = facts_blob(profile)
-    body = text.replace(job.get("title") or "\0", " ").replace(job.get("company") or "\0", " ")
-    body = re.sub(r"\S*(?:://|www\.|@)\S*", " ", body)  # a link to github.com isn't a claim
-    found = [t for t in TECH if t not in AMBIGUOUS and has_term(t, body) and not has_term(t, blob)]
-    for m in re.finditer(r"\b\d+\+? years?\b", body, re.I):
-        if m.group(0).lower() not in blob.lower():
-            found.append(m.group(0))
-    return found
+    """Tools, employers and years of experience that a letter mentions but the profile doesn't back up. Nothing is sent by itself while there are any."""
+    found = review(text, facts_blob(profile), job, profile)[0]
+    # Everyday words such as "troubleshooting" are the person's own to judge. Names aren't.
+    return [x for x in found if re.search(r"[A-Z0-9]", x) or SPAN.fullmatch(x) or skills.canonical(x) in {skills.canonical(t) for t in TECH}]
 
 
 def _join(items):
@@ -474,14 +646,27 @@ def _sentence(text):
     return text if not text or text[-1] in ".!?" else text + "."
 
 
+def _in_post(skill, text):
+    """The post's own word for a skill of the person's, or "": JavaScript for JS."""
+    if has_term(skill, text):
+        return skill
+    word = next((alias for name, alias in _post_mentions(text) if name == skills.canonical(skill) and backed(name, alias, skill)), "")
+    return word.lower() if " " in word and word.istitle() and skill == skill.capitalize() else word  # "Customer Support", mid-sentence
+
+
+@lru_cache(maxsize=16)
+def _post_mentions(text):
+    return _mentions(text)
+
+
 def evidence(job, profile):
     """Projects and past work, closest to the job first: (overlap, name, summary)."""
     text = job.get("title", "") + "\n" + job.get("description", "")
     items = [(p.get("name", ""), p.get("summary", ""), p.get("skills", [])) for p in profile.get("projects", [])]
     items += [(e.get("title", ""), " ".join(_sentence(b) for b in e.get("bullets", [])), e.get("skills", []))
               for e in profile.get("experience", [])]
-    scored = [(sum(has_term(k, text) + has_term(k, job.get("title", "")) for k in skills), name, summary)
-              for name, summary, skills in items if name and summary]
+    scored = [(sum(bool(_in_post(k, text)) + bool(_in_post(k, job.get("title", ""))) for k in tools), name, summary)
+              for name, summary, tools in items if name and summary]
     return sorted(scored, key=lambda x: x[0], reverse=True)
 
 
@@ -497,9 +682,10 @@ def write_letter(job, profile):
     if items:
         lead = "The closest thing I've done to this" if items[0][0] else "One thing I've done recently"
         parts.append(f"{lead}: {items[0][1]}. {_sentence(items[0][2])}")
-        if len(items) > 1 and items[1][0]:
-            parts.append(f"Also relevant: {items[1][1]}. {_sentence(items[1][2])}")
-    used = [s for s in profile.get("skills", []) if has_term(s, text)][:6]
+        for n, (overlap, name, summary) in enumerate(items[1:3]):
+            if overlap:
+                parts.append(f"{'I also did this' if n else 'Also relevant'}: {name}. {_sentence(summary)}")
+    used = list(dict.fromkeys(filter(None, (_in_post(s, text) for s in profile.get("skills", [])))))[:8]
     if used:
         parts.append(f"From your post, I've already worked with {_join([_plain(s, profile) for s in used])}.")
     if profile.get("availability"):

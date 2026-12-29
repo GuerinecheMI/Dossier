@@ -12,7 +12,7 @@ import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import ai, apply, companies, core, writer
+from . import ai, apply, boards, companies, core, writer
 from .core import Refused
 from .db import RESUME_FILE, now
 
@@ -77,8 +77,10 @@ def own_browser(app):
 
 
 def _boards(app):
-    """Careers pages that say which Greenhouse board a company uses: the person's own and the built-in list."""
-    return app.settings["boards"] + [page for _, page in companies.COMPANIES]
+    """Careers pages that say which Greenhouse board a company uses: the person's own, and those that were downloaded or learned."""
+    own = app.settings["boards"]
+    mine = {f"{b[0]}/{b[1].lower()}" for b in map(boards.read_board, own) if b}  # one page spelled in two ways would look like two companies
+    return own + [url for key, url in companies.greenhouse(app.store) if key not in mine]
 
 
 def form_url(app, job):

@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app import apply, applyqueue  # noqa: E402
+from app import apply, applyqueue, companies  # noqa: E402
 from app.db import Store  # noqa: E402
 from app.server import clean_profile, make_server  # noqa: E402
 
@@ -812,9 +812,21 @@ class TailoredResume(Base):
         jid = self.next()["job_id"]
         self.assertTrue(self.store.rows("SELECT frozen FROM resumes WHERE job_id=?", (jid,))[0]["frozen"])
 
-    def test_the_built_in_companies_give_the_greenhouse_board(self):
-        job = {"source": "Greenhouse", "company": "GitLab", "url": "https://about.gitlab.com/jobs/123456"}
-        self.assertIn("for=gitlab&token=123456", apply.apply_url(job, applyqueue._boards(self.server.app)))
+    def test_downloaded_and_learned_pages_give_the_greenhouse_board(self):
+        app, job = self.server.app, {"source": "Greenhouse", "company": "GitLab", "url": "https://about.gitlab.com/jobs/123456"}
+        self.assertIsNone(apply.apply_url(job, applyqueue._boards(app)))
+        page = {"name": "GitLab", "url": "https://job-boards.greenhouse.io/gitlab", "jobs": 1, "places": []}
+        raw = json.dumps({"version": 1, "made_at": "2026-12-29T03:00:00Z", "companies": [page, {**page, "url": "https://jobs.lever.co/other"}]}).encode()
+        with mock.patch.object(companies, "download", return_value=raw):
+            companies.refresh(self.store)
+        self.assertIn("for=gitlab&token=123456", apply.apply_url(job, applyqueue._boards(app)))
+        self.ok("PUT", "/api/settings", {"boards": ["https://boards.greenhouse.io/GitLab"]})  # the same page, spelled another way
+        self.assertIn("token=123456", apply.apply_url(job, applyqueue._boards(app)))
+        self.store.add_jobs([gh(1, company="Other Firm", url="https://job-boards.greenhouse.io/otherfirm/jobs/7")], PROFILE)
+        companies.learn(self.store)
+        self.assertIn("for=otherfirm&token=9", apply.apply_url({**job, "company": "Other Firm", "url": "https://other.example/jobs/9"}, applyqueue._boards(app)))
+        with mock.patch.object(companies, "known", side_effect=AssertionError("read again for every job")):
+            applyqueue._boards(app)
 
 
 class Resume(Base):

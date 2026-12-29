@@ -31,7 +31,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' && github.event.release.tag_name != 'companies'  # that one holds the company database
     needs: windows
     runs-on: ubuntu-latest
     permissions:

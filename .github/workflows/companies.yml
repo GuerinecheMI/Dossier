@@ -1,0 +1,84 @@
+name: Company database
+
+# Finds companies with remote jobs every day and puts the list on the release “companies”, where every copy of Dossier gets it.
+#
+# GitHub turns a schedule off when a public repository has had no activity for 60 days. The file then stays as it was. To start it
+# again: Actions, Company database, Enable workflow. Any commit before that keeps it going. Don't count on these uploads as activity.
+on:
+  schedule:
+    - cron: "37 3 * * *"  # not on the hour, when GitHub is busiest and may skip runs
+  workflow_dispatch:
+  pull_request:  # a short try that publishes nothing
+    paths:
+      - tools/find_companies.py
+      - app/companies.py
+      - .github/workflows/companies.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: companies-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      # No copy yet is fine. Any other trouble stops here, so that a good copy is never replaced by a fresh start.
+      - name: Get the last copy
+        run: |
+          there=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == "companies") | .assets[] | select(.name == "companies.json" and .state == "uploaded") | .name')
+          if [ -n "$there" ]; then
+            gh release download companies --pattern companies.json --output known.json --repo "$GITHUB_REPOSITORY"
+          else  # the very first run starts from the pages that 0.2 beta had on its list, and checks each of them like any other
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/v0.2-beta/app/companies.py" -o old.txt
+            python - <<'END'
+          import json, re
+          pages = re.findall(r'\("([^"]+)", "(https://[^"]+)"\)', open("old.txt", encoding="utf-8").read())
+          json.dump({"version": 1, "made_at": "2026-12-28T00:00:00Z", "companies": [{"name": n, "url": u, "jobs": 1, "places": []} for n, u in pages]}, open("known.json", "w"))
+          END
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Find companies
+        run: |
+          if [ -f known.json ]; then set -- --known known.json; fi
+          python tools/find_companies.py companies.json --minutes "$MINUTES" "$@"
+        env:
+          MINUTES: ${{ github.event_name == 'pull_request' && '4' || '45' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: companies
+          path: companies.json
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: find
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: companies
+      - name: Publish
+        run: |
+          if ! gh release view companies --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            gh release create companies --prerelease --latest=false --title "Company database" --notes "$NOTES" --repo "$GITHUB_REPOSITORY"
+          fi
+          # Replacing a file deletes the old one first, so a failed upload is tried again.
+          for wait in 10 30 60 0; do
+            gh release upload companies companies.json --clobber --repo "$GITHUB_REPOSITORY" && exit 0
+            sleep "$wait"
+          done
+          exit 1
+        env:
+          NOTES: Careers pages of companies with remote jobs. Dossier downloads this file by itself, and it is renewed every day. There is nothing to install here.
+          GH_TOKEN: ${{ github.token }}

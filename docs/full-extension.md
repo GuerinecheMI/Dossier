@@ -56,7 +56,9 @@ When you change `app/`: use the standard library only, make threads with `thread
 ## Permissions
 
 The extension may read the job sites in `SITES` in `tools/build_extension.py`, and work on the four form sites. `--check` fails when `app/` reads a site that
-isn't in that list. Every other site is asked for in Settings, **Allow other sites**. That includes a relay with an address of your own in place of `workers.dev`. All code is inside the package, and nothing is loaded from elsewhere.
+isn't in that list. The list of companies comes from a release on `github.com`, which sends the reader on to `release-assets.githubusercontent.com`. The browser wants
+permission for both ends of such a redirect, so both are in `SITES`, and `LEADS_TO` tells `--check` about it. Every kind of careers page in `app/boards.py` can be read,
+unless a company sends its readers on to a site of its own: that page is reported as not answering until **Allow other sites** is on. Every other site is asked for in Settings, **Allow other sites**. That includes a relay with an address of your own in place of `workers.dev`. All code is inside the package, and nothing is loaded from elsewhere.
 
 ## Tests
 

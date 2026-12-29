@@ -35,6 +35,14 @@ def fake_skills():
         return {"required": len(need), "preferred": 0, "matched": [], "related": [], "percent": None,
                 "missing": [{"skill": s, "level": "required", "via": ""} for s in need if s not in have]}
     fake.compare = compare
+    fake.sections = lambda text: [("other", text)]
+    fake.same = lambda name: next((g for g in (("JavaScript", "JS"), ("Kubernetes", "k8s")) if name.strip().lower() in [x.lower() for x in g]), ())
+    fake.meaning = lambda name: (fake.same(name) or (name.strip(),))[0].lower()
+
+    def spellings(job):
+        text = job["title"] + "\n" + job["description"]
+        return {k.lower(): [x for x in fake.same(k) or (k,) if re.search(rf"(?<!\w){re.escape(x)}(?!\w)", text, re.I)] for k in table}
+    fake.spellings = spellings
     return fake
 
 
@@ -115,12 +123,26 @@ class Behaviour:
         self.assertEqual([e["title"] for e in section(out["doc"], "Experience")["entries"]], ["Intern", "Tutor", "Waiter"])
         self.assertIn("experience:Freelance design|", ids(out["notes"]["left_out"]))
 
-    def test_skills_keep_own_names(self):
-        text = [line["text"] for line in section(self.build()["doc"], "Skills")["lines"]]
-        joined = ", ".join(text)
-        self.assertIn("JS", joined)
-        self.assertNotIn("JavaScript", joined)
-        self.assertNotIn("Docker", joined)
+    def skill_names(self, job, profile, choices=None):
+        return [x for line in section(self.build(job, profile, choices)["doc"], "Skills")["lines"] for x in line["text"].split(", ")]
+
+    def test_skills_take_the_posts_spelling(self):
+        names = self.skill_names(JOB, ADA)
+        self.assertIn("JavaScript", names)
+        self.assertNotIn("JS", names)
+        self.assertNotIn("Docker", names)  # asked for, not in the profile
+        self.assertIn("JS", self.skill_names({"title": "Developer", "description": "Python and JS"}, ADA))
+        self.assertIn("JS", self.skill_names({"title": "Developer", "description": "Python"}, ADA))  # not named: the person's own word
+        self.assertIn("JS", self.skill_names(None, ADA))
+
+    def test_a_renamed_skill_can_still_be_hidden(self):
+        self.assertNotIn("JavaScript", self.skill_names(JOB, ADA, {"hide": ["skill:JS"]}))
+
+    def test_guard_knows_equal_names_only(self):
+        doc = self.build()["doc"]
+        section(doc, "Skills")["lines"] = [{"label": "", "text": "Kubernetes"}]
+        self.assertEqual(resume.check_facts(doc, ADA), ["Kubernetes"])
+        self.assertEqual(resume.check_facts(doc, {**ADA, "skills": ["k8s"]}), [])
 
     def test_unrelated_skills_need_eight_left(self):
         many = ["Python", "JavaScript", "ESP32", "Docker", "Kubernetes", "Flask", "Microcontrollers", "js2", "Photoshop"]
@@ -270,6 +292,84 @@ class Fields(unittest.TestCase):
         for bad in (None, [], 5, "x", {}, {"doc": 1, "files": {}, "notes": {}}, {**made, "files": {"pdf": 'a.pdf"\r\nX: 1', "docx": "a.docx"}}):
             self.assertIsNone(resume.clean_made(bad))
         self.assertEqual(resume.clean_made({**made, "notes": 3, "doc": {"name": "A", "sections": [1, {"entries": "x"}]}})["doc"]["sections"][0]["entries"], [])
+
+
+class Tailoring(unittest.TestCase):
+    """What a post asks for and the profile has shows up, in the post's words, and nothing else does."""
+
+    def build(self, job, profile, choices=None):
+        made = resume.build({"title": "x", **job}, profile, choices)
+        self.assertEqual(resume.check_facts(made["doc"], profile, choices), [])
+        self.assertEqual(json.dumps(made), json.dumps(resume.build({"title": "x", **job}, profile, choices)))
+        return made
+
+    def skills(self, post, own):
+        lines = section(self.build({"description": post}, {"skills": own})["doc"], "Skills")["lines"]
+        return [x for line in lines for x in line["text"].split(", ")]
+
+    def test_true_equivalents(self):
+        for own, post, shown in (("k8s", "Kubernetes", "Kubernetes"), ("Kubernetes", "k8s", "k8s"), ("customer service", "customer support", "Customer support"),
+                                 ("Postgres", "PostgreSQL", "PostgreSQL"), ("GCP", "Google Cloud Platform", "Google Cloud Platform"), ("O365", "Microsoft 365", "Microsoft 365"),
+                                 ("Node", "Node.js", "Node.js"), ("CI", "continuous integration", "Continuous integration"), ("Frontend", "front-end", "Front-end")):
+            self.assertEqual(self.skills("Requirements:\n- " + post, [own]), [shown], (own, post))
+
+    def test_the_persons_name_stays_when_the_post_has_it_too(self):
+        self.assertEqual(self.skills("Amazon Web Services (AWS)", ["AWS"]), ["AWS"])
+        self.assertEqual(self.skills("Advanced Excel skills", ["Microsoft Excel"]), ["Microsoft Excel"])
+
+    def test_related_but_different_is_never_renamed(self):
+        for own, post in (("EKS", "Kubernetes"), ("Kubernetes", "EKS"), ("AngularJS", "Angular"), ("Java", "JavaScript"), ("Ubuntu", "Linux"), ("Linux", "RHEL"),
+                          ("MariaDB", "MySQL"), ("Kibana", "Elasticsearch"), ("TypeScript", "JavaScript"), ("Python", "Python3"), ("Containerization", "Docker"),
+                          ("Google Analytics", "GA4"), ("CI", "CI/CD"), ("Help desk", "Technical support"), ("SEM", "search engine marketing")):
+            self.assertEqual(self.skills("Requirements:\n- " + post, [own]), [own], (own, post))
+
+    def test_company_blurb_sets_no_wording(self):
+        self.assertEqual(self.skills("About us\nWe build Kubernetes tools.\n\nRequirements:\n- Python", ["k8s"]), ["k8s"])
+
+    def test_different_products_are_all_shown(self):
+        self.assertEqual(self.skills("Requirements:\n- EKS", ["Kubernetes", "k8s", "EKS"]), ["EKS", "Kubernetes"])
+
+    def test_skills_named_together(self):
+        made = self.build({"description": "Requirements:\n- HTML\n- CSS"}, {"skills": ["Git", "Python", "HTML/CSS"]})
+        self.assertEqual(section(made["doc"], "Skills")["lines"][0], {"label": "Web", "text": "HTML/CSS"})
+
+    def test_lines_the_skill_list_cannot_read_are_ordered_by_the_posts_words(self):
+        who = {"experience": [{"title": "Nurse", "place": "Clinic", "dates": "2022", "bullets": ["Ordered stock.", "Managed medication for 20 patients."]},
+                              {"title": "Ward nurse", "place": "B", "dates": "2020", "bullets": ["Triage of patients"]},
+                              {"title": "Volunteer", "place": "Shelter", "dates": "", "bullets": ["Gave medication to patients"]},
+                              {"title": "Cook", "place": "Cafe", "dates": "", "bullets": ["Made soup"]}]}
+        made = self.build({"title": "Ward Nurse", "description": "You will do medication management and care for patients."}, who)
+        entries = section(made["doc"], "Experience")["entries"]
+        self.assertEqual(entries[0]["bullets"][0], "Managed medication for 20 patients.")
+        self.assertEqual([e["title"] for e in entries], ["Nurse", "Ward nurse", "Volunteer"])
+
+    def projects(self, summary, count=7):
+        tools = ["Python", "Docker", "Terraform", "Redis", "Kafka", "Ansible", "Jenkins"][:count]
+        return {"full_name": "A B", "projects": [{"name": f"P{i}", "summary": f"{summary} {t}", "skills": [t]} for i, t in enumerate(tools)]}
+
+    def test_a_project_with_another_skill_from_the_post_stays(self):
+        job = {"description": "Requirements:\n- Python\n- Docker\n- Terraform\n- Redis\n- Kafka"}
+        made = self.build(job, self.projects("Uses"))
+        self.assertEqual([e["title"] for e in section(made["doc"], "Projects")["entries"]], ["P0", "P1", "P2", "P3", "P4"])
+        made = self.build(job, self.projects("Uses"), {"hide": ["project:P4"]})
+        self.assertEqual(len(section(made["doc"], "Projects")["entries"]), 4)
+
+    def test_more_projects_never_cost_a_page(self):
+        job = {"description": "Requirements:\n- Python\n- Docker\n- Terraform\n- Redis\n- Kafka\n- Ansible"}
+        who = self.projects("A longer story about what this one does and for whom. " * 21)
+        made = self.build(job, who)
+        self.assertEqual(resume.pdf.page_count(made["doc"]), 1)
+        self.assertEqual(len(section(made["doc"], "Projects")["entries"]), 4)
+        self.assertGreater(resume.pdf.page_count(resume._build({"title": "x", **job}, who, None, 6)["doc"]), 1)
+
+    def test_a_skill_only_tagged_on_a_job_is_a_tip_not_a_claim(self):
+        who = {"skills": ["Python"], "experience": [{"title": "Developer", "dates": "2022", "bullets": ["Wrote tools"], "skills": ["Terraform"]}]}
+        made = self.build({"description": "Requirements:\n- Terraform\n- Python"}, who)
+        self.assertNotIn("Terraform", json.dumps(made["doc"]))
+        self.assertTrue(any("names Terraform" in t and "Developer" in t for t in made["notes"]["tips"]))
+
+    def test_own_headings_pass_the_guard(self):
+        self.build({"title": "Clerk", "description": "Excel"}, {"skills": ["Excel", "Logistics"]})
 
 
 class FileName(unittest.TestCase):

@@ -8,6 +8,7 @@ Dossier runs on your computer. The project has no server, no accounts and no ana
 - **API keys and the relay's access code:** in the same place. They are never shown again, never written to a log and never part of a backup.
 - **Dossier's own browser window:** cookies, sign-ins and history of the job sites opened there, in `data/browser`. It's apart from your everyday browser, and “Delete everything” removes it.
 - **A downloaded model:** in the storage of Dossier's own window or of the extension. Removing it in Settings, or removing the extension, deletes it.
+- **Companies it learned from your searches:** their names and careers pages, on your computer with the rest of your data. They are never sent to the shared company database.
 
 Settings has a backup, and a button that deletes everything.
 
@@ -15,7 +16,8 @@ Settings has a backup, and a button that deletes everything.
 
 | What | To whom | When |
 |---|---|---|
-| Requests for job lists. Himalayas also gets your search words and country, and 4 day week your country | The job sites listed in Where to look | Every 12 hours, or when you press Find new jobs |
+| Requests for job lists. Himalayas also gets your search words and country, and 4 day week your country | The job sites listed in Where to look, and companies' careers pages | Every 12 hours, or when you press Find new jobs |
+| A download of the [company database](docs/companies.md), a public file. Nothing about you is sent, but like any website, GitHub sees your IP address | GitHub | Once a day |
 | Requests for public pages and logos | Companies whose jobs you have | While looking for application forms and logos |
 | Your GitHub name | GitHub | When you import from GitHub |
 | Your application: name, contact details, resume, letter and answers | The employer's application form | When you submit it, or when auto-apply does after you turned it on |

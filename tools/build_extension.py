@@ -27,15 +27,17 @@ CHECKSUM = "74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnG
 PARTS = ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json")
 VERSION = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))["version"]
 
-# Where jobs are read, and at the end where a person's own Cloudflare relay is. Anything else is asked for with the "Allow other sites" button.
+# Where jobs are read, then the two addresses of the list of companies (app/companies.py), and at the end where a person's own Cloudflare relay is. Anything else is asked for with the "Allow other sites" button.
 SITES = """
 himalayas.app weworkremotely.com remoteok.com remotive.com jobicy.com 4dayweek.io remotefirstjobs.com www.arbeitnow.com www.workingnomads.com
 www.workwithindies.com www.realworkfromanywhere.com www.python.org www.jobs4dz.com www.golangprojects.com www.fossjobs.net remowork.life remoteyeah.com
 jobs.wordpress.net cryptocurrencyjobs.co builtwithdjango.com hn.algolia.com news.ycombinator.com raw.githubusercontent.com api.github.com
 boards-api.greenhouse.io api.lever.co api.eu.lever.co api.ashbyhq.com *.teamtailor.com *.jobs.personio.de *.jobs.personio.com *.bamboohr.com *.breezy.hr
 *.pinpointhq.com *.rippling.com *.recruitee.com *.homerun.co
+github.com release-assets.githubusercontent.com
 *.workers.dev
 """.split()
+LEADS_TO = {"github.com": "release-assets.githubusercontent.com"}  # a file of a release is sent on, and the browser wants permission for both ends
 
 
 def pyodide():
@@ -67,12 +69,15 @@ def reachable(host):
     return any(host == a or (a.startswith("*.") and host.endswith(a[1:])) for a in allowed)
 
 
+def hosts(code):
+    """The sites named in a piece of the program, and where those send a reader on to."""
+    found = {re.sub(r"^\{\w*\}", "x", h) for h in re.findall(r"https://((?:\{\w*\}\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+)", code)}
+    return found | {LEADS_TO[h] for h in found & LEADS_TO.keys()}
+
+
 def unreachable():
     """Addresses the job sources read that the extension has no permission for."""
-    found = set()
-    for name in ("sources", "feeds", "boards", "finder"):
-        for host in re.findall(r"https://((?:\{\w*\}\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+)", (ROOT / "app" / f"{name}.py").read_text(encoding="utf-8")):
-            found.add(re.sub(r"^\{\w*\}", "x", host))
+    found = set().union(*(hosts((ROOT / "app" / f"{name}.py").read_text(encoding="utf-8")) for name in ("sources", "feeds", "boards", "finder", "companies")))
     return sorted(h for h in found if h != "teamtailor.com" and not reachable(h))  # that one only names an XML format
 
 
