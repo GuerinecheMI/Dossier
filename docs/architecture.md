@@ -24,8 +24,8 @@ flowchart LR
 
 | File | Job |
 |---|---|
-| `dossier.py`, `run.bat`, `run.sh` | Start the program |
-| `setup.bat`, `remove-setup.bat` | Windows: desktop icon and automatic start, and how to undo them |
+| `dossier.py` | Starts and stops the program |
+| `installer/windows/dossier.iss`, `tools/build_installer.py` | The Windows installer. See [installer.md](installer.md) |
 | `app/core.py` | Text cleaning, scoring, letters, matching form fields. No network, no database |
 | `app/sources.py`, `app/feeds.py` | The list of job sites and their parsers |
 | `app/boards.py`, `app/companies.py` | Careers pages: the systems they use, and the built-in companies. Add one line to add a company |

@@ -4,7 +4,7 @@ Dossier comes in two forms that share their code:
 
 | | App | Extension |
 |---|---|---|
-| What you install | Dossier, with `setup.bat` or `run.sh` | The extension, in the browser you use |
+| What you install | Dossier | The extension, in the browser you use |
 | Where forms open | In tabs of a window that Dossier opens itself | In tabs of your own browser |
 | Works while you do something else | Yes, also when no browser is open | While your browser is open |
 
@@ -12,7 +12,7 @@ This page is about the app. It needs Chrome, Edge, Brave or Chromium on the comp
 
 ## How it works
 
-`app/browser.py` starts the installed browser with a profile of its own in `data/browser/profile`, so your everyday tabs, sign-ins and history stay out of it. It then loads a copy of the
+`app/browser.py` starts the installed browser with a profile of its own in `browser/profile` in the data folder, so your everyday tabs, sign-ins and history stay out of it. It then loads a copy of the
 `extension/` folder into that window over the browser's DevTools pipe (`Extensions.loadUnpacked`). From there the same `background.js`, `form.js` and `bar.js` do the work as in the extension release, through
 the same `/api/ext/` routes. There is no second form filler.
 

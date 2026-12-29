@@ -38,7 +38,7 @@ Dossier is in beta. The current version is 0.2. Please read this before you rely
 
 - The automated tests cover scoring, resumes, form filling and sending, on **sample forms only**. No real application has been sent with it yet, so watch the first few closely.
 - In a measurement on 28 December 2026, 81% of 300 random listings led to a form without help. On saved copies of 56 real forms, it filled in 237 of 238 name, contact and resume fields, but only about half of all required fields. The rest were mostly opinions, experience and consent, which are yours to answer.
-- It's made for Windows first. It also runs on Linux and macOS with `run.sh`, without the desktop icon and automatic start.
+- It's made for Windows first. It also runs on Linux and macOS from the source code, without an installer, a desktop icon or automatic start.
 - The extension isn't in the Chrome Web Store. If you want to use it, you load it from this folder.
 
 ## Install
@@ -47,7 +47,7 @@ There are two ways, with the same screens and the same results. A backup from on
 
 | | Full extension | App |
 |---|---|---|
-| You install | One browser extension | Python and Dossier |
+| You install | One browser extension | Windows: one installer. Linux and macOS: Python and Dossier |
 | Forms open | In tabs of your browser | In tabs of its own window |
 | It works | While your browser is open | By itself, also with your browser closed |
 
@@ -63,16 +63,21 @@ Your data is kept inside the extension, so removing it deletes your data. Save a
 
 ### App
 
-You need [Python 3.9 or newer](https://www.python.org/downloads/) and Chrome or Edge. There is nothing else to install.
+On Windows 10 or 11, there is nothing else to install:
 
-1. [Download the ZIP](https://github.com/GuerinecheMI/Dossier/archive/refs/heads/main.zip) and unpack it, or clone the repository:
-
-   ```
-   git clone https://github.com/GuerinecheMI/Dossier.git
-   ```
-
-2. On Windows, double-click `setup.bat`. It adds a desktop icon and starts Dossier with Windows. On Linux or macOS, run `./run.sh`.
+1. Download `Dossier-Setup.exe` from the [releases](https://github.com/GuerinecheMI/Dossier/releases) and run it. If the latest release doesn't have one yet, start Dossier from the source code, as below.
+2. Windows may say "Windows protected your PC", because the installer isn't signed; a certificate costs money every year. Press **More info**, then **Run anyway**.
 3. Dossier opens in a window of its own and helps you make your profile. It uses the Chrome or Edge you already have, apart from your own tabs and sign-ins.
+
+It needs no administrator rights, starts with Windows unless you untick that, and is removed under **Installed apps** like any other program.
+
+On Linux and macOS, or to work on the code, you need [Python 3.9 or newer](https://www.python.org/downloads/) and Chrome or Edge:
+
+```
+git clone https://github.com/GuerinecheMI/Dossier.git
+cd Dossier
+python3 dossier.py
+```
 
 That's all. To have forms filled in inside your everyday browser instead, open Settings, choose **My browser** and follow the three steps there.
 

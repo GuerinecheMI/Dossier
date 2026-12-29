@@ -78,6 +78,10 @@ class Site(BaseHTTPRequestHandler):
         self.answer(200, b"ok")
 
 
+# Set by tests/windows/installer.py, to test the installed copy with the Python that came with it.
+PROGRAM = os.environ["DOSSIER_PROGRAM"].split("|") if os.environ.get("DOSSIER_PROGRAM") else [sys.executable, str(ROOT / "dossier.py")]
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -117,7 +121,7 @@ class OwnBrowser(unittest.TestCase):
         if hasattr(os, "geteuid") and os.geteuid() == 0:
             flags.append("--no-sandbox")
         env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1", "DOSSIER_BROWSER_ARGS": " ".join(f"'{f}'" for f in flags), **({"DOSSIER_BROWSER": self.path} if self.path else {})}
-        self.process = subprocess.Popen([sys.executable, str(ROOT / "dossier.py"), "--port", str(self.port), "--data", str(self.temp / "data"), "--no-browser"], cwd=ROOT, env=env, stdout=self.log, stderr=self.log)
+        self.process = subprocess.Popen([*PROGRAM, "--port", str(self.port), "--data", str(self.temp / "data"), "--no-browser"], cwd=ROOT, env=env, stdout=self.log, stderr=self.log)
         self.until(self.up, "Dossier to start", 30)
 
     def up(self):
