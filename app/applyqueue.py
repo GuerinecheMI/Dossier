@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
-from . import ai, apply, boards, companies, core, writer
+from . import ai, apply, boards, companies, complete, core, writer
 from .core import Refused
 from .db import RESUME_FILE, now, twin_key, url_key
 
@@ -63,8 +63,16 @@ def keep_settings(store, others, changes=None):
         store.put("settings", {**others, "apply": _clean_settings({**settings(store), **(changes or {})})})
 
 
+def whole_profile(app):
+    """Nothing is sent with half a profile: a form is no place to find out that the phone number is missing."""
+    if complete.gaps(app.profile)["needed"]:
+        raise Refused("Finish your profile first. Forms are filled in from it", 400)
+
+
 def _save_settings(app, body):
     store = app.store
+    if body.get("on") is True and not settings(store)["on"]:
+        whole_profile(app)
     before = own_browser(app)
     keep_settings(store, store.get("settings") or {}, {k: body[k] for k in DEFAULTS if k in body})
     if own_browser(app) != before:  # the other browser hasn't been heard from, or may do less
@@ -322,6 +330,8 @@ def _next(app, body):
         return {"task": None, "why": why}
     if not config["on"]:
         return none("off")
+    if complete.gaps(app.profile)["needed"]:
+        return none("profile")
     if store.rows("SELECT 1 FROM applications WHERE state IN ('filling','submitting')"):
         return none("busy")
     for job in store.rows("SELECT * FROM jobs WHERE status='ready' AND id NOT IN (SELECT job_id FROM applications) ORDER BY approved_at, id"):
@@ -379,14 +389,13 @@ def _here(app, body):
     score, _, blocked = (job["score"], None, job["blocked"]) if job else core.score_job(post, profile)
     sent = bool(job) and job["status"] in SENT
     maybe = not sent and _already_sent(app, url)  # a form for it was open before, or it went out as another copy
-    ready = bool(profile["full_name"])
+    ready = not complete.gaps(profile)["needed"]
     send = config["on"] and config["mode"] == "send" and _sent_today(store) < config["daily"]
     if not begin:
         return {"show": not sent, "spot": config["spot"], "sent": sent, "maybe": maybe, "ready": ready, "score": score, "blocked": bool(blocked), "send": send,
                 # By itself only on the four application sites: any other page could pose as a job to get at the person's details.
                 "auto": config["spot"] == "auto" and bool(known) and ready and not sent and not maybe and not blocked and score >= config["min_score"]}
-    if not ready:
-        raise Refused("Fill in your profile in Dossier first")
+    whole_profile(app)
     if sent or maybe and body.get("sure") is not True:
         raise Refused("You already applied for this job, or may have")
     if store.rows("SELECT 1 FROM applications WHERE state IN ('filling','submitting')"):

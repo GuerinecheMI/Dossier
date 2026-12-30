@@ -6,18 +6,21 @@ import { go } from "../lib/router.js";
 import { state } from "../lib/store.js";
 import { ask, choice, copy, dialog, guard, menuButton, newId, toast, toggle, waiting } from "../lib/ui.js";
 import { logo } from "../parts/job-bits.js";
+import { aiNote, aiOffered } from "../parts/ai-setup.js";
+import { wholeProfile } from "../parts/whole.js";
 import { openOurs } from "../parts/connect.js";
 import { act, auto, begin, change, formUrl, headline, jobOf, loadAuto, maybeSent, needs, onAuto, placeError, questionBox, reason, saved, showForm, toCheck, waitingItems } from "../parts/dock.js";
 
 const LIMITS = { min_score: [0, 100, 5], daily: [1, 50, 1], wait_days: [0, 90, 1] };
 const AGAIN = ["no_resume", "too_slow", "tab_closed", "error"]; // trying again is the likely way out
 const plainWhen = (iso) => { const n = daysAgo(iso); return n === 0 ? `today at ${time(iso)}` : n === 1 ? `yesterday at ${time(iso)}` : day(iso); };
+const NO_AI = { check: "No AI is set up, so questions like “Why us?” are left blank for you to write.", send: "No AI is set up, so an application with a question like “Why us?” stops and waits for you." };
 const problem = (text) => Object.assign(new Error(text), { code: 400 });
 
 export default {
   title: "Auto-apply",
   async open(root, [first]) {
-    let all = false, dead = false, want = +first || null, note = null;
+    let all = false, dead = false, want = +first || null, note = null, noAi = null;
     const open = new Map(), sigs = {}, cards = new Map(), closers = [];
     const set = () => auto.data.settings;
     const save = (what, said) => change(put("/api/apply/settings", what)).then(() => said && toast(said));
@@ -70,6 +73,7 @@ export default {
       const input = $("[data-key=on]", parts.main), d = auto.data;
       input.checked = d.settings.on; // it shows what is true, and changes once the server has it
       if (d.settings.on) return save({ on: false }, d.items.some((i) => i.state === "submitting") ? "Auto-apply is off. The one being sent right now may still go out" : "Auto-apply is off");
+      if (!(await wholeProfile()) || !(await aiOffered())) return;
       if (await confirm(d)) { await save({ on: true }, "Auto-apply is on"); if (d.settings.mode === "check" || d.own?.used) begin(); }
     });
     const drawMain = (d) => {
@@ -256,8 +260,9 @@ export default {
     const draw = () => {
       const d = auto.data;
       if (dead || !d) return;
-      if (!parts.main.isConnected) swap(page, h("h1", {}, "Auto-apply"), parts.main, cols, file);
+      if (!parts.main.isConnected) swap(page, h("h1", {}, "Auto-apply"), parts.main, noAi = aiNote(NO_AI[d.settings.mode], () => {}), cols, file);
       if (want && needs(d.items.find((i) => i.job_id === want))) open.set(want, true);
+      const line = noAi && $("p", noAi); if (line && !state.ai) line.textContent = NO_AI[d.settings.mode];
       drawMain(d); drawNeeds(); drawQueue(d); drawExtension(d); drawSettings(d); drawResume(d); drawNotes(); drawRules();
     };
     /* #/auto/12 opens that application and brings it into view. */

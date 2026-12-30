@@ -58,7 +58,7 @@ An AI that happens to be available is never used unless it was picked.
 A task is `{id, kind, by}`, and with `by: "builtin"` also `{with, system, prompt, schema}`, where `with` is `"chrome"` or `"model"`. `DossierAI.run(task, post)` in
 `extension/ai/engine.js` does one to the end, both in the extension and in the app's page.
 
-- `POST /api/ai/start` `{kind: "letter" | "cv" | "test", job_id, builtin}` -> task. `builtin` lists the AIs this browser has ready, such as `["model"]`.
+- `POST /api/ai/start` `{kind: "letter" | "cv" | "about" | "test", job_id, builtin}` -> task. `about` writes the profile's headline, summary and introduction, and needs no job. `builtin` lists the AIs this browser has ready, such as `["model"]`.
 - `POST /api/ai/run` `{id}`: Dossier asks the company, the relay or Ollama. `{"pending": true}` means ask again.
 - `POST /api/ai/text` `{id, text}`: the reply of the AI in the browser.
 - Both answer `{"result"}`, or `{"task"}` for the second try. The extension uses the same three under `/api/ext/ai/`.

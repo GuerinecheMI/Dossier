@@ -105,7 +105,7 @@ async function world({ resume = true, ai = false, others = false, silent = false
     const { token, ...settings } = await api("GET", "/api/settings");
     await api("PUT", "/api/settings", { ...settings, auto: false, ai: { ...settings.ai, builtin: ai ? "chrome" : "" } }); // before the profile, so no job site is searched
     await api("PUT", "/api/profile", { first_name: "Amina", last_name: "Test", full_name: "Amina Test", email: "amina@example.test",
-      phone: "+213 555 00 00 00", city: "Algiers", country: "Algeria", linkedin: "https://www.linkedin.com/in/example", skills: ["networking"] });
+      phone: "+213 555 00 00 00", city: "Algiers", country: "Algeria", linkedin: "https://www.linkedin.com/in/example", skills: ["networking"], education: [{ title: "Telecoms", place: "Test School" }] });
     if (resume) await api("PUT", "/api/apply/resume", { name: "Amina-Test.pdf", data: PDF });
   } catch (e) {
     await w.close();
@@ -187,6 +187,8 @@ test("in the interface: switch on, the pop-up asks, the answers go out", async (
   await w.on(false); // this is about sending in the background
   await page.goto(`${w.base}/#/auto`);
   await page.locator("input[role=switch]").first().click();
+  await page.getByRole("button", { name: "Save and carry on" }).click(); // the usual questions, left for later
+  await page.getByRole("button", { name: "Carry on without AI" }).click();
   await page.getByRole("button", { name: "Turn on", exact: true }).click();
   await until(async () => (await w.api("GET", "/api/apply")).settings.on, 5000, "for the switch");
   await page.goto(`${w.base}/#/jobs`);

@@ -8,7 +8,8 @@ scripts or styles. Screens use hash addresses (`#/jobs/inbox/12`), so the same f
 These sit next to the routes that were already there. Everything under `/api/` needs the header `X-Dossier: 1`.
 
 **A job row** is what every list returns: `id, source, title, company, location, job_type, posted, score, blocked, status,
-approved_at, applied_at, created_at, logo`. `logo` is a path such as `/logo/3f9a0c.png`, or `""`.
+approved_at, applied_at, created_at, logo, pay, gist, skills`. `logo` is a path such as `/logo/3f9a0c.png`, or `""`. `pay` and `gist`
+(one line about the work) are taken from the post by `app/brief.py` and are `""` when it doesn't say. `skills` are the ones the person shares with the post.
 
 | Route | What it does |
 |---|---|
@@ -17,6 +18,9 @@ approved_at, applied_at, created_at, logo`. `logo` is a path such as `/logo/3f9a
 | `GET /api/jobs?folder=all&q=words&limit=30` | Searches every job, whatever its status. `limit` works for every folder, 20000 at most |
 | `GET /api/applications` | `{"jobs": [...]}`: every job in shortlist, ready, applied, interview, offer and rejected. Rows also have `moved_at` (time of the last entry in its history) and `noted` (true when it has notes). Newest move first |
 | `GET /api/today` | See below |
+| `GET /api/jobs/<id>` | The whole job. `brief` is what the Summary tab shows: `{pay, years, duties, needs}` |
+| `GET /api/state` | Also has `gaps`: `{needed, asked}`, what the profile lacks before anything can be sent, and the usual form questions without an answer. Decided in `app/complete.py` |
+| `GET /api/about` | A headline, summary and introduction put together from the profile, without AI. Saves nothing |
 | `POST /api/jobs/bulk` `{ids, status}` | Moves up to 20000 jobs, with the same rules as one job. Returns `{"moved": n, "undo": token}`. Jobs that are gone are left out |
 | `POST /api/undo` `{token}` | Puts the jobs of that move back exactly as they were: status, letter, approval and sent dates, history. Returns `{"restored": n}`. An unknown or used token gives 410 |
 | `POST /api/jobs/<id>/status`, `/approve` | As before. The reply also has `undo`, a token for `/api/undo` |
@@ -44,6 +48,7 @@ approved_at, applied_at, created_at, logo`. `logo` is a path such as `/logo/3f9a
 - `js/main.js` is the frame. Screens are `js/screens/<name>.js`: `export default {title, cls?, async open(root, args) {...}}`. `cls: "fixed"` means the screen scrolls its own panes. `open` may return `{args(next) -> true when it dealt with a new address, close(force) -> false to stay, dirty() -> bool}`.
 - `js/lib/dom.js` h(tag, props, ...kids), swap, icon(name), $, $$, memory, later (debounce). Everything goes in as text. `js/lib/ui.js` toast, guard, dialog, ask, menu, menuButton, field, read, toggle, choice, chips, empty, waiting. `js/lib/api.js` get, post, put, api. `js/lib/store.js` state, refresh, subscribe, profile, saveProfile. `js/lib/format.js` dates, places, STAGES. `js/parts/job-bits.js` logo, row, score. `js/parts/moves.js` move, moveMany, approve, undo: they show the message with Undo and fire `dossier:moved`.
 - Colours, type and radii come from the variables in `css/base.css`, components from `css/parts.css` (.btn, .btn.key, .page, .panel, .grid, .savebar, .tag). No other colours.
+- `js/parts/whole.js` wholeProfile() asks for what the profile lacks and is called before anything is approved or sent. The program refuses to turn auto-apply on without it too. `js/parts/ai-setup.js` aiNote() is the line that says no AI is set up, offerAi() the box that sets one up, aiOffered() offers it once. Nothing is chosen for the person.
 - `js/screens/today.js` is the dashboard: one scene at a time, with one thing to press. `welcome.js` is the first run. `practice.js` opens a practice copy, `connect.js` connects the extension.
 - `js/lib/router.js`: the last page asked for wins. The browser can run an older page's drawing late, so drawing checks that it's still wanted.
 

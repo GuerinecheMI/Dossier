@@ -51,7 +51,7 @@ globalThis.DossierSpot ||= (() => {
     const away = button(s.offer ? "Not now" : "Close", "", async () => { await ask("dismiss"); draw(null); });
     if (s.working) acts.append(button("Stop", "", () => ask("stop")));
     else if (!s.offer) acts.append(...(s.open ? [button("Open Dossier", "key", () => ask("open"))] : []), away);
-    else if (!s.ready) { say.textContent = "Dossier can apply here for you, once your profile is filled in."; acts.append(button("Fill in my profile", "key", () => ask("open")), away); }
+    else if (!s.ready) { say.textContent = "Dossier can apply here for you, once your profile is finished."; acts.append(button("Finish my profile", "key", () => ask("open")), away); }
     else {
       const how = s.send ? "Dossier fills in the form and sends it." : "Dossier fills in the form. You check it and press submit.";
       say.textContent = `${s.maybe ? "You had a form for this job open before, so you may have applied already." : `Match ${s.score} of 100.`} ${how}`;

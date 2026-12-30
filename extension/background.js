@@ -902,7 +902,7 @@ async function tick(asked = false) {
     await flush();
     const { task, why } = await next();
     if (task) return await apply(task);
-    await setStatus({ text: { off: "Auto-apply is off", limit: "Today's limit is reached", empty: "Nothing waiting to be sent", check: "Forms are open for you to check", busy: "An application is already being sent" }[why] || "Idle" });
+    await setStatus({ text: { off: "Auto-apply is off", limit: "Today's limit is reached", profile: "Your profile isn't finished. Open Dossier to fill it in", empty: "Nothing waiting to be sent", check: "Forms are open for you to check", busy: "An application is already being sent" }[why] || "Idle" });
   } catch (e) {
     await setStatus({ text: e.message });
   } finally {
@@ -1041,7 +1041,7 @@ async function onAsk(tabId) {
   if (!post) return "Dossier sees no job with an Apply button or a form on this page";
   const got = await api("here", { ...post, asked: true });
   if (got.sent) return "You already applied for this job";
-  if (!got.ready) return "Fill in your profile in Dossier first";
+  if (!got.ready) return "Finish your profile in Dossier first";
   if (got.maybe) { // asked again on the page, where it is said why
     await keepSpot(tabId, { post, maybe: true });
     await showCard(tabId, { offer: true, title: post.title.slice(0, 160), company: post.company.slice(0, 80), ...got, auto: false });

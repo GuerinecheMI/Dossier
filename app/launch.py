@@ -60,6 +60,7 @@ def _ids(value):
 def start(app, body):
     """Approves the chosen jobs, takes the dropped ones out of Ready to send, and turns auto-apply on."""
     store, ids, drop = app.store, _ids(body.get("ids")), _ids(body.get("drop") or [])
+    applyqueue.whole_profile(app)
     with store.lock:
         profile, snaps, approved, at = app.profile, {}, 0, datetime.now(timezone.utc)
         jobs = [app.need(i) for i in ids]

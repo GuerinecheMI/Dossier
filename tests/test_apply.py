@@ -18,7 +18,7 @@ from app.server import clean_profile, make_server  # noqa: E402
 PROFILE = clean_profile({
     "full_name": "Test Person", "first_name": "Test", "last_name": "Person", "email": "t@example.com", "phone": "+213 1", "city": "Algiers",
     "country": "Algeria", "github": "https://github.com/t", "linkedin": "https://linkedin.com/in/t", "intro": "I study telecoms",
-    "skills": ["Python"], "preferences": {"titles": ["Network Engineer"]}})
+    "skills": ["Python"], "education": [{"title": "Telecoms", "place": "Test School", "dates": "", "notes": ""}], "preferences": {"titles": ["Network Engineer"]}})
 UUID = "0b8e1f4a-1111-2222-3333-444455556666"
 PDF = base64.b64encode(b"%PDF-1.4 test").decode()
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -472,9 +472,10 @@ class Flow(Base):
             self.assertEqual(self.here(at=bad)[0], 400)
 
     def test_a_job_on_the_page_waits_for_a_profile(self):
-        self.store.put("profile", clean_profile({}))
+        self.store.put("profile", clean_profile({**PROFILE, "phone": ""}))
         self.assertFalse(self.here()[1]["ready"])
-        self.assertEqual(self.here(begin=True)[0], 409)
+        self.assertEqual(self.here(begin=True)[0], 400)
+        self.assertEqual(self.store.rows("SELECT * FROM jobs"), [])
 
     def test_wrong_run_and_wrong_token(self):
         self.ready()

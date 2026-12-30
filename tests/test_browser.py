@@ -40,7 +40,7 @@ class OwnBrowser(unittest.TestCase):
         self.store = Store(folder.name)
         self.addCleanup(self.store.con.close)
         self.app = App(self.store, 8799)
-        self.store.put("profile", clean_profile({"full_name": "Amina Test", "first_name": "Amina", "last_name": "Test", "email": "amina@example.test", "skills": ["networking"]}))
+        self.store.put("profile", clean_profile({"full_name": "Amina Test", "first_name": "Amina", "last_name": "Test", "email": "amina@example.test", "phone": "+213 1", "city": "Algiers", "country": "Algeria", "skills": ["networking"], "education": [{"title": "Telecoms", "place": "Test School", "dates": "", "notes": ""}]}))
         self.app.browser = self.own = Fake(self.app, ("Edge", "/not/there"))
 
     def job(self, n=1, status="ready", score=90):
