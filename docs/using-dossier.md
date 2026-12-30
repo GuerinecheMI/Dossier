@@ -20,7 +20,7 @@ To see Dossier the way a new user does, open Settings and press **Open a practic
 
 1. **Profile:** check it first. Every score, letter, CV and form answer comes from it, and nothing is sent until it has your name, email, phone, city, country, skills and a job, project or school. **Write these for me** drafts the headline, summary and introduction from the rest of your profile.
 2. **Find new jobs:** happens by itself every 12 hours, or press the button. It reads the job sites listed in Where to look, the careers pages you added there, and those of companies that suit you. Dossier [finds the companies by itself](companies.md).
-3. **Jobs:** read the post, or open the **Summary** tab to see how it fits you, the pay and what they ask for. Then press Shortlist or Skip. The arrow keys move, `a` shortlists, `s` skips, `z` undoes and `x` selects several. Press `?` for all shortcuts and Ctrl+K to find anything.
+3. **Jobs:** each one opens on a short **Summary**: the pay, the work, what they ask for and how it fits you. **Post** has the whole text. Then press Shortlist or Skip. The arrow keys move, `a` shortlists, `s` skips, `z` undoes and `x` selects several. Press `?` for all shortcuts and Ctrl+K to find anything.
 4. **Shortlist:** the letter is already written. Read it in the Letter tab, edit it, then press Approve.
 5. **Ready to send:** with auto-apply on, it's sent for you. Otherwise open the job page, fill in the form, attach your CV, check it and submit.
 6. Press **Mark as applied** to track it.

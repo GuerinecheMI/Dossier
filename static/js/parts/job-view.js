@@ -12,13 +12,13 @@ import { logo, verdict } from "./job-bits.js";
 import { approve, move } from "./moves.js";
 import { resumeTab } from "./resume-tab.js";
 
-export const READING = ["post", "summary"]; // the tabs that stay chosen from one job to the next
-const TABS = [["post", "Post"], ["summary", "Summary"], ["letter", "Letter"], ["resume", "Resume"], ["notes", "Notes"]];
+export const READING = ["summary", "post"]; // the tabs that stay chosen from one job to the next
+const TABS = [["summary", "Summary"], ["post", "Post"], ["letter", "Letter"], ["resume", "Resume"], ["notes", "Notes"]];
 const SENT = ["applied", "interview", "offer", "rejected"];
 
 /* opts: tab, back (label and address of the way back), ontab(tab). Returns {job, act(name), close()}. */
 export function jobView(root, id, opts = {}) {
-  let job, me, tab = opts.tab || "post", leave = null, dead = false, opened = false;
+  let job, me, tab = opts.tab || READING[0], leave = null, dead = false, opened = false;
   const box = h("article", { class: "jobview" }, waiting(5));
   swap(root, box);
 
@@ -101,9 +101,9 @@ function postTab(body, { job, me }) {
   swap(body, h("div", { class: "text" }, h("h2", { class: "sr" }, "The post"), job.description ? drawPost(job.description, paint) : h("div", { class: "empty" }, h("h2", {}, "The job site gave no text"), h("p", {}, "Open the job page to read the post."))));
 }
 
-/* ---------- the summary: is it for me, what is it, what do I lack. How the score adds up is one press further ---------- */
+/* ---------- the summary: the job at a glance, then one line on how it fits. The rest is one press further ---------- */
 const plainly = (r) => r.text.replace(/ \((?=[^)]{40,}\))[^)]*\)/, "");
-function summaryTab(body, { job }) {
+function summaryTab(body, { job, setTab }) {
   const m = job.match || {}, b = job.brief || {}, names = (list) => (list || []).map((x) => x.skill || x);
   const have = names(m.matched), near = (m.related || []).map((x) => (x.via && x.via !== x.skill ? `${x.skill} (you know ${x.via})` : x.skill)), lack = names(m.missing || job.missing);
   const plus = job.reasons.filter((r) => r.points > 0), sum = Math.min(100, 10 + plus.reduce((n, r) => n + r.points, 0));
@@ -111,16 +111,20 @@ function summaryTab(body, { job }) {
   const part = (name, ...kids) => h("section", {}, h("h3", {}, name), kids);
   const list = (name, rows, cls) => rows.length > 0 && part(name, h("ul", { class: cls || "says" }, rows.map((x) => h("li", { dir: "auto" }, x))));
   const skills = (name, rows, cls) => rows.length > 0 && h("div", { class: "skills " + cls }, h("h4", {}, name), h("ul", {}, rows.map((x) => h("li", {}, x))));
-  swap(body,
-    h("header", { class: "verdict" }, h("b", {}, job.score), h("div", {}, h("h2", {}, verdict(job.score)), h("p", {}, m.percent != null ? `You have ${m.percent}% of the skills this post names.` : "The post names no skills to compare."))),
-    (b.pay || b.years > 0) && h("dl", { class: "terms" }, b.pay && h("div", {}, h("dt", {}, "Pay"), h("dd", {}, b.pay)), b.years > 0 && h("div", {}, h("dt", {}, "Experience"), h("dd", {}, count(b.years, "year")))),
-    list("What you'd do", (b.duties || []).slice(0, 3)),
-    (good.length > 0 || check.length > 0) && h("div", { class: "pair" }, list("In your favour", good.map(plainly), "says yes"), list("Check first", check.map(plainly), "says check")),
-    (have.length > 0 || near.length > 0 || lack.length > 0) && part("Skills", skills("You have", have, "have"), skills("Close to what you know", near, "near"), skills("Not in your profile", lack.slice(0, 8), "lack"),
-      lack.length > 0 && h("p", { class: "quiet" }, "If you know one of these, ", h("a", { href: "#/profile" }, "add it to your profile"), ".")),
-    h("details", { class: "adds" }, h("summary", {}, "How the score adds up"),
-      h("div", { class: "stack", vars: { cut: job.score }, "aria-hidden": "true" }, h("i", { class: "base", vars: { n: 10 } }), plus.map((r) => h("i", { class: about(r), vars: { n: r.points } })), sum > job.score && h("u", { vars: { from: job.score, to: sum } })),
-      h("ul", { class: "why" }, h("li", { class: "base" }, h("b", {}, "+10"), h("span", {}, "Every job starts with these")), job.reasons.map((r) => h("li", { class: about(r) }, h("b", {}, r.points > 0 ? "+" + r.points : r.points || ""), h("span", {}, plainly(r)))))));
+  const says = m.percent == null ? "The post names no skills to compare." : lack.length ? `You have ${m.percent}% of the skills it names. Not in your profile: ${lack.slice(0, 3).join(", ")}${lack.length > 3 ? ` and ${lack.length - 3} more` : ""}.` : "You have every skill it names.";
+  const does = list("What you'd do", (b.duties || []).slice(0, 3)), asks = list("What they ask for", (b.needs || []).slice(0, 3));
+  swap(body, h("h2", { class: "sr" }, "Summary"),
+    h("dl", { class: "glance" }, h("div", {}, h("dt", {}, "Pay"), h("dd", { class: b.pay ? "" : "none" }, b.pay || "Not in the post")), b.years > 0 && h("div", {}, h("dt", {}, "Experience"), h("dd", {}, count(b.years, "year")))),
+    does, asks,
+    !does && !asks && h("p", { class: "quiet" }, job.description ? "The post doesn't list the work or what they ask for. " : "The job site gave no text. ", job.description ? h("button", { class: "link", onclick: guard(() => setTab("post")) }, "Read the post") : "Open the job page to read the post."),
+    h("section", { class: "fit" }, h("header", { class: "verdict" }, h("b", {}, job.score), h("div", {}, h("h3", {}, verdict(job.score)), h("p", {}, says))),
+      check.length > 0 && h("div", {}, h("h4", {}, "Check first"), h("ul", { class: "says check" }, check.map((r) => h("li", { dir: "auto" }, plainly(r))))),
+      h("details", { class: "adds" }, h("summary", {}, "Why this score"),
+        list("In your favour", good.map(plainly), "says yes"),
+        (have.length > 0 || near.length > 0 || lack.length > 0) && part("Skills", skills("You have", have, "have"), skills("Close to what you know", near, "near"), skills("Not in your profile", lack.slice(0, 8), "lack"),
+          lack.length > 0 && h("p", { class: "quiet" }, "If you know one of these, ", h("a", { href: "#/profile" }, "add it to your profile"), ".")),
+        part("How it adds up", h("div", { class: "stack", vars: { cut: job.score }, "aria-hidden": "true" }, h("i", { class: "base", vars: { n: 10 } }), plus.map((r) => h("i", { class: about(r), vars: { n: r.points } })), sum > job.score && h("u", { vars: { from: job.score, to: sum } })),
+          h("ul", { class: "why" }, h("li", { class: "base" }, h("b", {}, "+10"), h("span", {}, "Every job starts with these")), job.reasons.map((r) => h("li", { class: about(r) }, h("b", {}, r.points > 0 ? "+" + r.points : r.points || ""), h("span", {}, plainly(r)))))))));
 }
 
 /* Saves a text box by itself. leave() resolves to false when the text couldn't be saved. */

@@ -35,6 +35,8 @@ class Brief(unittest.TestCase):
         self.assertEqual(got["years"], 3)
         self.assertEqual(got["duties"], ["Port drivers to new boards with the help of a mentor", "Write tests in Python"])
         self.assertEqual(brief.gist(POST), got["duties"][0])
+        self.assertEqual(brief.gist("Acme | Remote | Junior Developer | Full time\nWe make small sensors for cold rooms."), "We make small sensors for cold rooms")
+        self.assertEqual(brief.gist("Responsibilities\n- maintain a small service in Python"), "Maintain a small service in Python")
         self.assertEqual(brief.summary({"description": None})["duties"], [])
 
 
