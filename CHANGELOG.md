@@ -2,6 +2,16 @@
 
 ## Not released yet
 
+- Open a job in your browser, and the extension offers to apply for you there. It sees the Apply button or the form, goes to the form in the same tab and fills it in while you watch: a pointer shows each field, and Stop ends it. The same card saves the job in one click.
+- Auto-apply, Settings has “When you open a job page”: offer to apply, start by itself, or off. Starting by itself works on Greenhouse, Lever, Ashby and Workable.
+- On a form you check, Dossier makes at most three guesses, and a panel over the form shows each question and answer in full. Say it looks right, or change it.
+- The first form you start from Dossier is filled in where you can see it, too.
+- A LinkedIn companion in the extension: a side panel that rates the jobs on your screen, keeps the good ones with the people hiring for them, and drafts a connection note, message or email that you send yourself, or that goes by itself if you turn that on, within daily limits. Job openings announced in ordinary feed posts are pointed out, and the employer's own website is looked at for an address. LinkedIn doesn't allow extensions that read its pages, so it is off until you accept that. It hasn't been tried on the real LinkedIn yet.
+- Each job in the list shows what the work is, the pay when the post names it, and the skills you share with it, instead of only a title and a score.
+- The job page opens on the post alone. What Dossier makes of it moved to a tab of its own, Summary: how well it fits, the pay, what you'd do, what they ask for and which of those skills you have. The tab you used last stays open from job to job.
+- When no AI is set up, Today, Auto-apply, the letter and the list before sending say so and what that means. Setting one up takes one box, and Dossier offers it once before the first application. Everything still works without one.
+- Nothing is sent before your profile has a name, email, phone, city, country, skills and a job, project or school. Dossier asks for what's missing in one box, along with the questions nearly every form asks.
+- The headline, summary and introduction in your profile are written for you in the first run, from what your profile already says. An AI can write them if you have one. You can change them at any time.
 - The Resume tab scores the resume for the job, says what each part of the score looked at, and suggests better wording. Every suggestion shows the line before and after, and nothing changes until you press Use it. “Tailor with AI” now makes suggestions too, where it used to change the lines at once.
 - Replies: connect your mailbox, and answers to the applications you sent are listed in one place, with what they say: an interview, a no, a test, an offer. Dossier only reads, keeps nothing else, and moves a job only when you press the button. Not for Outlook and Hotmail, which don't allow it, and not in the full extension.
 - Jobs show their pay by the hour, and remote jobs show how many hours of your day you share with the team.

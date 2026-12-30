@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Profile | LinkedIn</title>
+<!-- A made-up profile. The address chooses the case: ?first, ?pending, ?menu, ?nonote, ?chat (somebody else's chat is open), ?limit. Nobody here is real. -->
+<style>[hidden] { display: none !important; }</style>
+<body>
+<main><section id="card"><h1>Sara Example</h1><p id="degree">· 2nd</p><p>Talent Partner at Northwind Telecom</p>
+  <button id="message">Message</button> <button id="connect">Connect</button> <button id="pending" hidden>Pending</button> <button id="more">More</button>
+  <div role="menu" id="menu" hidden></div>
+</section></main>
+<div id="other" hidden>Somebody Else <div role="textbox" contenteditable="true"></div><button>Send</button></div>
+<div id="chat" hidden>Sara Example <div role="textbox" contenteditable="true" id="box"></div><button id="chatsend">Send</button></div>
+<div role="dialog" id="dialog" hidden><p id="ask">Add a note to your invitation?</p><button id="addnote">Add a note</button><textarea id="note" hidden maxlength="200"></textarea><button id="send" hidden>Send</button></div>
+<script>
+  const $ = (id) => document.getElementById(id), q = location.search;
+  window.sent = [];
+  const log = (kind, words) => { window.sent.push({ kind, words }); fetch("/sent-log", { method: "POST", body: JSON.stringify({ kind, words, path: location.pathname }) }); };
+  if (q.includes("first")) $("degree").textContent = "· 1st";
+  if (q.includes("pending")) { $("connect").hidden = true; $("pending").hidden = false; }
+  if (q.includes("chat")) $("other").hidden = false;
+  if (q.includes("limit")) document.body.insertAdjacentHTML("beforeend", "<p>You've reached the weekly invitation limit</p>");
+  if (q.includes("menu")) { $("menu").append($("connect")); $("connect").setAttribute("role", "menuitem"); $("more").onclick = () => ($("menu").hidden = false); }
+  $("connect").onclick = () => ($("dialog").hidden = false);
+  $("addnote").onclick = () => { if (q.includes("nonote")) { $("ask").textContent = "Try Premium to send more notes"; return; } $("note").hidden = $("send").hidden = false; $("addnote").hidden = true; };
+  $("send").onclick = () => { log("note", $("note").value); $("dialog").hidden = true; };
+  $("message").onclick = () => ($("chat").hidden = false);
+  $("chatsend").onclick = () => { log("message", $("box").innerText); $("box").textContent = ""; };
+</script>
+</body>
+</html>

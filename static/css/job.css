@@ -32,6 +32,15 @@
 .rows .row.left { transform: translateX(-30px); opacity: 0; } .rows .row.right { transform: translateX(30px); opacity: 0; }
 .rows .tick { position: absolute; left: 10px; top: 14px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 8px; background: light-dark(#e4e7e9f0, #1a1d1ff0); opacity: 0; }
 .tick i { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 5px; border: 1.5px solid var(--edge); background: var(--well); } .tick .ic { visibility: hidden; } .picked .tick i { background: var(--key); border-color: var(--key); color: #000; } .picked .tick .ic { visibility: visible; }
+/* a job in the list: tall enough to say what the work is */
+.rows .posting { height: auto; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: start; padding: 14px 16px 15px 10px; contain-intrinsic-size: auto 132px; }
+.posting .what { gap: 2px; } .posting .t { font-size: 16.5px; line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere; } .posting .s { color: var(--text); font-size: 14px; }
+.posting .g { font-size: 14px; line-height: 1.42; color: var(--quiet); margin-top: 4px; } .posting :is(.t, .g) { unicode-bidi: plaintext; text-align: left; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.posting .foot { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; font: 400 14px/1.35 var(--din); color: var(--quiet); } .posting .foot b { color: var(--text); max-width: 100%; }
+.posting .score b { background: none; color: var(--quiet); font-size: 21px; text-align: right; } .posting .score.hot b { color: var(--text); }
+.posting .yours { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; font: 400 13.5px/1.35 var(--din); } .posting .yours mark { margin: 0; padding: 1px 6px; }
+.posting .limited { height: 24px; }
+.grouphead { padding: 18px 16px 6px 10px; font: 600 14.5px/1.3 var(--din); color: var(--quiet); } .grouphead:first-child { padding-top: 6px; }
 .rows .on .tick { background: light-dark(#fffffff0, #25292cf0); }
 .rows .row:hover .logo { opacity: 1; }
 .rows .tick:hover, .rows.picking .tick, .rows .picked .tick { opacity: 1; }
@@ -58,11 +67,9 @@
 .tabs [aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; background: currentColor; }
 .tabs button:focus-visible { outline-offset: -3px; }
 .tabbody { padding: 28px 38px 80px; }
-.tabbody.post, .tabbody.resume, .tabbody.interview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; }
-.tabbody.post .match { order: -1; }
+.tabbody.resume, .tabbody.interview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; }
 @container job (min-width: 860px) {
-  .tabbody.post, .tabbody.resume, .tabbody.interview { grid-template-columns: minmax(0, 1fr) 320px; gap: 52px; align-items: start; }
-  .tabbody.post .match { order: 0; }
+  .tabbody.resume, .tabbody.interview { grid-template-columns: minmax(0, 1fr) 320px; gap: 52px; align-items: start; }
 }
 .text { max-width: 72ch; font-size: 16px; line-height: 1.65; overflow-wrap: anywhere; }
 .text h3 { font-size: 18.5px; margin: 28px 0 8px; } .text > .sr + * { margin-top: 0; }
@@ -74,8 +81,14 @@ mark { color: inherit; border-radius: 3px; padding: 1px 3px; margin: 0 -2px; bac
 mark.title { background: var(--hl-title); } mark.kind { background: var(--hl-kind); } mark.place { background: var(--hl-place); } mark.check { background: var(--hl-check); }
 mark.lack { background: none; padding: 0; margin: 0; text-decoration: underline dashed var(--c-check) 1.5px; text-underline-offset: 4px; }
 
-.match { display: grid; gap: 16px; align-content: start; }
-.total { display: flex; align-items: center; gap: 14px; } .total > b { font: 600 66px/1 var(--din); letter-spacing: -.02em; } .total > span:not(.bars) { font: 600 17px/1.25 var(--din); } .total small { display: block; font: 400 13.5px/1.4 var(--ui); color: var(--quiet); } .total .bars { margin-left: auto; } .total.hot .bars { color: light-dark(#0a0c0d, #ffc800); }
+.tabbody.summary { display: grid; gap: 30px; max-width: 800px; } .tabbody.summary h3 { font-size: 18.5px; margin-bottom: 10px; }
+.verdict { display: flex; align-items: center; gap: 18px; } .verdict > b { font: 600 66px/1 var(--din); letter-spacing: -.02em; } .verdict h2 { font-size: 24px; } .verdict p { margin-top: 3px; color: var(--quiet); }
+.tabbody .terms { display: flex; flex-wrap: wrap; gap: 14px 48px; } .terms dt { font-size: 14px; color: var(--quiet); } .terms dd { font: 600 18.5px/1.35 var(--din); }
+.says li { position: relative; padding-inline-start: 26px; font-size: 15.5px; line-height: 1.5; } .says li + li { margin-top: 7px; } .says li::before { content: ""; position: absolute; inset-inline-start: 5px; top: .56em; width: 9px; height: 9px; border-radius: 2px; background: var(--c-base); }
+.says.yes li::before { background: var(--c-skill); } .says.check li::before { background: var(--c-check); }
+.pair { display: grid; gap: 30px 44px; } @container job (min-width: 700px) { .pair:has(section + section) { grid-template-columns: 1fr 1fr; } }
+.skills + .skills { margin-top: 14px; } .skills ~ .quiet { margin-top: 12px; font-size: 14px; }
+.adds { border-top: 1px solid var(--line); padding-top: 16px; } .adds summary { cursor: pointer; font: 600 15.5px/1.4 var(--din); } .adds .stack { margin: 16px 0 8px; } .why .base::before { background: var(--c-base); }
 .stack { position: relative; display: flex; gap: 2px; height: 14px; border-radius: 3px; background: var(--raised); overflow: hidden; }
 .stack i { width: calc(var(--n) * 1% - 2px); background: var(--c-skill); flex: none; }
 .stack u { position: absolute; inset-block: 0; left: calc(var(--from) * 1%); width: calc((var(--to) - var(--from)) * 1%); background: repeating-linear-gradient(135deg, var(--sheet) 0 3px, #0000 3px 6px), var(--c-check); }
@@ -84,9 +97,7 @@ mark.lack { background: none; padding: 0; margin: 0; text-decoration: underline 
 .why li::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--c-skill); }
 .why .title::before { background: var(--c-title); } .why .kind::before { background: var(--c-kind); } .why .place::before { background: var(--c-place); } .why .check::before { background: var(--c-check); }
 .why b { font: 600 15.5px/1 var(--din); }
-.cover { font: 600 15.5px/1.4 var(--din); border-top: 1px solid var(--line); padding-top: 16px; }
-.skills h3 { font-size: 14.5px; margin-bottom: 7px; } .skills ul { display: flex; flex-wrap: wrap; gap: 6px; } .skills li { padding: 3px 9px; border-radius: var(--r1); font-size: 14px; background: var(--hl-skill); } .skills.near li { background: var(--raised); } .skills.lack li { background: none; box-shadow: inset 0 0 0 1px var(--edge); }
-.match > .quiet { font-size: 14px; }
+.skills h4 { font-size: 14.5px; margin-bottom: 7px; } .skills ul { display: flex; flex-wrap: wrap; gap: 6px; } .skills li { padding: 3px 9px; border-radius: var(--r1); font-size: 14px; background: var(--hl-skill); } .skills.near li { background: var(--raised); } .skills.lack li { background: none; box-shadow: inset 0 0 0 1px var(--edge); }
 
 /* ---------- paper ---------- */
 .desk { container: desk / inline-size; min-width: 0; }
@@ -116,7 +127,7 @@ mark.lack { background: none; padding: 0; margin: 0; text-decoration: underline 
 .offers { margin-bottom: 26px; } .offers > .btn { margin-top: 12px; }
 .offers > ul > li { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--line); } .offers > ul { margin-top: 12px; border-bottom: 1px solid var(--line); }
 .offers .about { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; } .offers small { font-size: 13.5px; color: var(--quiet); } .offers .about b { font: 600 15px/1.35 var(--din); }
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; } .pair > div { padding: 10px 13px 12px; border-radius: var(--r2); background: var(--well); overflow-wrap: anywhere; } .pair .after { background: var(--hl-skill); } .pair .after small { color: inherit; }
+.reword { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; } .reword > div { padding: 10px 13px 12px; border-radius: var(--r2); background: var(--well); overflow-wrap: anywhere; } .reword .after { background: var(--hl-skill); } .reword .after small { color: inherit; }
 
 /* ---------- pay and hours ---------- */
 .payhours { display: grid; gap: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--line); } .payhours h3 { font-size: 14.5px; margin-bottom: 3px; } .payhours .big { font: 600 18px/1.3 var(--din); } .payhours .quiet { font-size: 13.5px; overflow-wrap: anywhere; }

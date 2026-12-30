@@ -11,13 +11,15 @@ import re
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
-from . import ai, apply, boards, companies, core, writer
+from . import ai, apply, boards, companies, complete, core, writer
 from .core import Refused
-from .db import RESUME_FILE, now
+from .db import RESUME_FILE, now, twin_key, url_key
 
-DEFAULTS = {"on": False, "pick": False, "others": False, "min_score": 70, "daily": 10, "wait_days": 15, "mode": "check", "browser": "own"}
+DEFAULTS = {"on": False, "pick": False, "others": False, "min_score": 70, "daily": 10, "wait_days": 15, "mode": "check", "browser": "own", "spot": "show"}
 BROWSERS = ("own", "mine")  # the app's own browser (browser.py), or the extension in the person's browser
+SPOTS = ("show", "auto", "off")  # on a job's page in the person's browser: show a button, also start by itself, or do nothing
 MODES = ("check", "send")  # the person checks and submits each form in front of them, or Dossier sends in the background
 MOST_DRAFTS, MOST_WAITING, MOST_OPEN = 8, 10, 5
 REASONS = ("check", "captcha", "login", "code", "closed", "no_form", "no_resume", "rejected", "too_slow", "tab_closed", "error")
@@ -47,7 +49,8 @@ def _clean_settings(saved):
             "daily": _number(saved.get("daily"), 1, 50, DEFAULTS["daily"]),
             "wait_days": _number(saved.get("wait_days"), 0, 90, DEFAULTS["wait_days"]),
             "mode": saved.get("mode") if saved.get("mode") in MODES else DEFAULTS["mode"],
-            "browser": saved.get("browser") if saved.get("browser") in BROWSERS else DEFAULTS["browser"]}
+            "browser": saved.get("browser") if saved.get("browser") in BROWSERS else DEFAULTS["browser"],
+            "spot": saved.get("spot") if saved.get("spot") in SPOTS else DEFAULTS["spot"]}
 
 
 def settings(store):
@@ -60,8 +63,16 @@ def keep_settings(store, others, changes=None):
         store.put("settings", {**others, "apply": _clean_settings({**settings(store), **(changes or {})})})
 
 
+def whole_profile(app):
+    """Nothing is sent with half a profile: a form is no place to find out that the phone number is missing."""
+    if complete.gaps(app.profile)["needed"]:
+        raise Refused("Finish your profile first. Forms are filled in from it", 400)
+
+
 def _save_settings(app, body):
     store = app.store
+    if body.get("on") is True and not settings(store)["on"]:
+        whole_profile(app)
     before = own_browser(app)
     keep_settings(store, store.get("settings") or {}, {k: body[k] for k in DEFAULTS if k in body})
     if own_browser(app) != before:  # the other browser hasn't been heard from, or may do less
@@ -308,7 +319,7 @@ def _pick(app, config):
 def _claim(app, body):
     got = _next(app, body)
     app.apply_answer = time.time(), got.get("why", "")
-    return got
+    return {**got, "spot": settings(app.store)["spot"]}
 
 
 def _next(app, body):
@@ -319,6 +330,8 @@ def _next(app, body):
         return {"task": None, "why": why}
     if not config["on"]:
         return none("off")
+    if complete.gaps(app.profile)["needed"]:
+        return none("profile")
     if store.rows("SELECT 1 FROM applications WHERE state IN ('filling','submitting')"):
         return none("busy")
     for job in store.rows("SELECT * FROM jobs WHERE status='ready' AND id NOT IN (SELECT job_id FROM applications) ORDER BY approved_at, id"):
@@ -345,12 +358,63 @@ def _next(app, body):
         elif _already_sent(app, url):
             _stop(store, job["id"], "needs_you", "error", "This posting was already sent, or may have been. Check before applying again")
         else:
-            run = secrets.token_urlsafe(12)
-            store.run("DELETE FROM store WHERE name='apply_run'")
-            _set(store, job["id"], state="filling", run=run, url=url, reason="", detail="", questions="[]", attempts=(row["attempts"] or 0) + 1)
-            app.ai_runs = {run: {"drafts": {}, "aliases": {}}}  # one form at a time, so one is enough
-            return {"task": {"check": check, "job_id": job["id"], "run": run, "url": url, "title": job["title"], "company": job["company"],
-                             "other": not apply.apply_url(job, _boards(app))}}
+            return {"task": _open(app, job, row, url, check, not apply.apply_url(job, _boards(app)))}
+
+
+def _open(app, job, row, url, check, other):
+    """Starts a run for a job in line, and returns what the extension has to know."""
+    run = secrets.token_urlsafe(12)
+    app.store.run("DELETE FROM store WHERE name='apply_run'")
+    _set(app.store, job["id"], state="filling", run=run, url=url, reason="", detail="", questions="[]", attempts=(row["attempts"] or 0) + 1)
+    app.ai_runs = {run: {"drafts": {}, "aliases": {}}}  # one form at a time, so one is enough
+    return {"check": check, "job_id": job["id"], "run": run, "url": url, "title": job["title"], "company": job["company"], "other": other}
+
+
+# ---------- a job on the page the person is looking at ----------
+
+def _here(app, body):
+    """The extension saw a job with a way to apply. Says what to show there, and with "begin" starts applying in that very tab.
+    Nothing is kept until then."""
+    store, config, begin = app.store, settings(app.store), body.get("begin") is True
+    at = str(body.get("at") or "")[:2000]
+    known = apply.apply_url({"url": at}, [])
+    url = known or apply.other_url({"url": at})
+    post = {k: str(body.get(k) or "") for k in ("title", "company", "url", "location", "job_type", "posted", "description")}
+    if not url or not post["title"].strip():
+        raise Refused("There is no job to apply to on this page", 400)
+    if config["spot"] == "off" and body.get("asked") is not True:
+        return {"show": False, "spot": "off"}
+    found = store.rows("SELECT * FROM jobs WHERE key=? OR (twin=? AND company<>'')", (url_key(post["url"]), twin_key(post["title"], post["company"])))
+    job, profile = (found[0] if found else None), app.profile
+    score, _, blocked = (job["score"], None, job["blocked"]) if job else core.score_job(post, profile)
+    sent = bool(job) and job["status"] in SENT
+    maybe = not sent and _already_sent(app, url)  # a form for it was open before, or it went out as another copy
+    ready = not complete.gaps(profile)["needed"]
+    send = config["on"] and config["mode"] == "send" and _sent_today(store) < config["daily"]
+    if not begin:
+        return {"show": not sent, "spot": config["spot"], "sent": sent, "maybe": maybe, "ready": ready, "score": score, "blocked": bool(blocked), "send": send,
+                # By itself only on the four application sites: any other page could pose as a job to get at the person's details.
+                "auto": config["spot"] == "auto" and bool(known) and ready and not sent and not maybe and not blocked and score >= config["min_score"]}
+    whole_profile(app)
+    if sent or maybe and body.get("sure") is not True:
+        raise Refused("You already applied for this job, or may have")
+    if store.rows("SELECT 1 FROM applications WHERE state IN ('filling','submitting')"):
+        raise Refused("Dossier is busy with another form. Try again in a moment")
+    job = app.need(job["id"] if job else app.add_manual(post, "Saved by you from " + urlsplit(at).hostname)["id"])
+    tasks = _polish(app, job)
+    if tasks:
+        return {"tasks": tasks}
+    if not job["letter"]:
+        letter = core.write_letter(job, profile)
+        if not core.unsupported_claims(letter, profile, job):
+            app.save_letter(job, letter, "Letter drafted by Dossier")
+    if job["status"] != "ready":
+        app.approve(job["id"], False, "You started applying on its page")
+    if maybe:
+        _record(store, url, None)
+    store.run("DELETE FROM applications WHERE job_id=?", (job["id"],))
+    store.run("INSERT INTO applications (job_id,state,url,attempts,created_at,updated_at) VALUES (?,'queued',?,0,?,?)", (job["id"], url, now(), now()))
+    return {"task": _open(app, app.need(job["id"]), {"attempts": 0}, url, not send, not known)}
 
 
 def _running(app, body, *states):
@@ -480,7 +544,7 @@ def _assist(app, body):
         tasks = _tasks(app, row, job, fields, {q["question"]: q for q in plan["questions"]}, body.get("builtin"))
         if tasks:
             return {"tasks": tasks}
-    return {k: plan[k] for k in ("values", "files", "guesses")}
+    return {k: plan[k] for k in ("values", "files", "guesses", "drafted")}
 
 
 def _closed(app, body):
@@ -724,12 +788,12 @@ def api(app, method, path, body):
 def ext(app, method, path, body, own=False):
     """own: it comes from the app's own browser, not from the extension in the person's browser."""
     routes = {"next": _claim, "match": _match, "file": _send_file, "button": _button, "submitting": _submitting, "result": _result,
-              "finished": _finished, "assist": _assist, "closed": _closed}
+              "finished": _finished, "assist": _assist, "closed": _closed, "here": _here}
     handler = routes.get(path.removeprefix("/api/ext/apply/"))
     if method != "POST" or not handler:
         raise Refused("Not found", 404)
     if handler is _claim and own != own_browser(app):  # one browser looks for work, so that forms don't open in the other
-        return {"task": None, "why": "elsewhere"}
+        return {"task": None, "why": "elsewhere", "spot": settings(app.store)["spot"]}
     with app.store.lock:
         app.apply_seen = time.time()
         _tidy(app)

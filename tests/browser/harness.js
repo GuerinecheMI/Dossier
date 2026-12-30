@@ -33,6 +33,11 @@ async function launch({ port, token, onSubmit, variantFor = () => null, ai = "",
       assert(text.includes(create));
       text = text.replace(create, 'tab = await chrome.tabs.create({ url: "about:blank", active: false }); await sleep(400); await chrome.tabs.update(tab.id, { url });');
     }
+    if (name === "companion.js") { // the same for the tab that the companion sends from
+      const create = "tab = await chrome.tabs.create({ url, active: false });";
+      assert(text.includes(create));
+      text = text.replace(create, 'tab = await chrome.tabs.create({ url: "about:blank", active: false }); await sleep(400); await chrome.tabs.update(tab.id, { url }); await sleep(400);');
+    }
     assert(!text.includes("8765"), `${name} still points at the live app`);
     fs.writeFileSync(file, text);
   }

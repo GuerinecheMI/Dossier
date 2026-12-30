@@ -8,6 +8,8 @@ import { choice, dialog, guard, toast, toggle } from "../lib/ui.js";
 import { drawPost, marker } from "../lib/post.js";
 import { connect, connected, onPlug, ours } from "../parts/connect.js";
 import { auto, begin, change, headline, loadAuto, needs, onAuto, short, showForm, toCheck, waitingItems } from "../parts/dock.js";
+import { aiNote, aiOffered } from "../parts/ai-setup.js";
+import { wholeProfile } from "../parts/whole.js";
 import { logo, score } from "../parts/job-bits.js";
 import { findJobs } from "../main.js";
 
@@ -26,6 +28,7 @@ export default {
       const f = state.fetching, waits = waitingItems(), run = runners(), out = next.sent_today, more = next.jobs.length;
       if (!state.has_profile) return { id: "new", say: "Let's make your resume.", lead: "Dossier reads your GitHub, your LinkedIn or an old resume. Then it finds jobs that fit and applies for you.", key: "Start", act: () => go("welcome") };
       if (reviewing && more) return review();
+      if (next.on && state.gaps?.needed.length && next.jobs.some((j) => j.status === "ready")) return { id: "gaps", say: "Your profile isn't finished.", lead: "Nothing goes out until it is, because forms are filled in from it.", key: "Finish it", act: guard(async () => { if (await wholeProfile()) await load(); }) };
       const ready = waits.filter(toCheck), check = next.mode === "check" && !state.practice;
       if (ready.length && ready.length === waits.length) return { id: "check", say: `${plenty(ready.length, "form")} ${ready.length === 1 ? "is" : "are"} ready for you.`, lead: "They're filled in and open. Check each one, press submit there, then Next form.",
         key: "Show me the first", act: () => showForm(ready[0]), under: run.some((r) => r.state !== "applied" && !needs(r.item)) && "More are being filled in.", side: "run" };
@@ -37,14 +40,16 @@ export default {
         return { id: "run", say: check ? "Filling in the forms." : now ? `Applying to ${company(now)}.` : "Applying.", lead: check ? (ours() ? "The first one comes up when it's ready." : "The first one comes up in your browser when it's ready.") : ours() ? "Dossier works in its own window, and tells you when it needs you." : "Leave your browser open. Dossier tells you when it needs you.", key: "Pause", quiet: true, act: guard(pause), meter: true, side: "run" };
       }
       if (more && !next.on) return { id: "go", say: `${plenty(more, "good match", "good matches")} ${more === 1 ? "is" : "are"} ready to go.`, lead: more === 1 ? "Dossier has a letter and a resume for it. You see both before anything is sent." : "Dossier has a letter and a resume for each. You see them all before anything is sent.",
-        key: "Start applying", act: () => { reviewing = true; draw(true); }, under: next.total > more ? `${num(next.total - more)} more after these, ${next.daily} a day at most.` : "", side: "pile" };
+        key: "Start applying", act: toReview, under: next.total > more ? `${num(next.total - more)} more after these, ${next.daily} a day at most.` : "", side: "pile" };
       if (next.on && next.left === 0) return { id: "done", say: `Done for today. ${plenty(out, "application")} ${out === 1 ? "is" : "are"} out.`, lead: next.total ? "The next ones go out tomorrow." : "Dossier looks for new jobs every 12 hours.", key: "See them", quiet: true, act: () => go("applications"), side: "run" };
-      if (more) return { id: "go", say: `${plenty(more, "good match", "good matches")} ${more === 1 ? "is" : "are"} ready to go.`, lead: "You see them all before anything is sent.", key: "Send more", act: () => { reviewing = true; draw(true); }, side: "pile" };
+      if (more) return { id: "go", say: `${plenty(more, "good match", "good matches")} ${more === 1 ? "is" : "are"} ready to go.`, lead: "You see them all before anything is sent.", key: "Send more", act: toReview, side: "pile" };
       if (f.running) return { id: "look", say: "Finding jobs that fit you.", lead: "This takes a minute or two. The best ones show up here.", hunt: true };
       if (!f.finished_at && !state.counts.inbox) return { id: "find", say: "Your resume is ready.", lead: "Now let Dossier look for jobs that fit it.", key: "Find my jobs", act: guard(findJobs) };
       if (today.strong_total) return { id: "browse", say: `${plenty(today.strong_total, "job")} ${today.strong_total === 1 ? "fits" : "fit"} you well.`, lead: "Dossier can't fill in the forms of these by itself. Choose the ones you like, and it writes the letter and the resume.", key: "Look through them", act: () => go("jobs"), side: "pile" };
       return { id: "calm", say: out ? `${plenty(out, "application")} went out today.` : "No good matches right now.", lead: "Dossier looks again every 12 hours. More job titles or regions bring more jobs.", key: "Change what I look for", act: () => go("search") };
     }
+    /* First everything a form will ask, then the offer of an AI, then the list. */
+    const toReview = guard(async () => { if (!(await wholeProfile()) || !(await aiOffered())) return; reviewing = true; draw(true); });
     const pause = async () => { await change(import("../lib/api.js").then(({ put }) => put("/api/apply/settings", { on: false }))); await load(); toast("Paused. Nothing more goes out", { action: "Go on", onaction: guard(async () => { await change(import("../lib/api.js").then(({ put }) => put("/api/apply/settings", { on: true }))); await load(); }) }); };
 
     /* ---------- before anything goes out ---------- */
@@ -52,14 +57,15 @@ export default {
     function review() {
       const chosen = next.jobs.filter((j) => !left_out.has(j.id)), n = chosen.length, daily = h("div", { class: "everyday" }, toggle({ label: "Keep going every day", hint: `Up to ${next.daily} a day, chosen the same way, without asking again`, checked: memory.get("everyday", next.every_day), onchange: (on) => memory.set("everyday", on) }));
       const check = mode() === "check" && !state.practice;
+      const ai = aiNote(check ? "No AI is set up, so questions like “Why us?” are left blank for you to write." : "No AI is set up, so an application with a question like “Why us?” stops and waits for you.", () => draw(true));
       const how = !state.practice && h("div", { class: "everyday" }, choice("How to apply", [{ value: "check", label: "I check and submit" }, { value: "send", label: "Send in the background" }], mode(), (v) => { memory.set("mode", v); draw(); }),
         h("p", { class: "quiet" }, check ? "Each form opens in a tab, filled in. You look it over, press submit and go to the next." : "Dossier fills in and submits each form by itself. It asks you only when it has to."));
       return { id: "review", say: check ? (n ? `Dossier fills in ${n === 1 ? "this one" : `these ${num(n)}`}.` : "None chosen.") : n ? `${n === 1 ? "This one goes" : `These ${num(n)} go`} out.` : "None chosen.", lead: "Take out any you don't want. Press one to read what Dossier sends.",
         key: connected() ? (check ? (n === 1 ? "Open the form" : `Open ${num(n)} forms`) : n === 1 ? "Send it" : `Send ${num(n)} applications`) : "Connect my browser", off: !n, act: guard(connected() ? () => send(chosen) : async () => { await connect(); draw(true); }),
-        back: () => { reviewing = false; draw(true); }, extra: [state.practice && h("p", { class: "quiet" }, "This is the practice copy, so nothing is really sent."), how, !check && aiNote(), !check && daily], side: "list" };
+        back: () => { reviewing = false; draw(true); }, extra: [state.practice && h("p", { class: "quiet" }, "This is the practice copy, so nothing is really sent."), how, ai, !check && aiSays(), !check && daily], side: "list" };
     }
     /* Answers written by the person's own AI key can go out unread, so it's said before they do. */
-    const aiNote = () => ["openai", "anthropic"].includes(state.writes) && unread && h("p", { class: "quiet" }, "When a form asks an open question, your AI writes the answer and it goes out with the rest.");
+    const aiSays = () => ["openai", "anthropic"].includes(state.writes) && unread && h("p", { class: "quiet" }, "When a form asks an open question, your AI writes the answer and it goes out with the rest.");
     async function send(chosen) {
       const drop = next.jobs.filter((j) => left_out.has(j.id) && j.status === "ready").map((j) => j.id);
       const check = mode() === "check" && !state.practice;
@@ -99,14 +105,14 @@ export default {
     /* ---------- drawing ---------- */
     function draw(moved) {
       if (dead || !next) return;
-      const s = scene(), sent = next.sent_today, sig = JSON.stringify([s.id, s.say, s.lead, s.key, s.under, s.off, s.id === "review" && mode(), sent, next.jobs.map((j) => j.id), [...left_out], s.side === "run" && runners().map((r) => [r.id, r.state]), s.hunt && [state.fetching.results.length, state.counts.inbox], state.counts, today?.quiet?.length]);
+      const s = scene(), sent = next.sent_today, sig = JSON.stringify([s.id, s.say, s.lead, s.key, s.under, s.off, state.ai, s.id === "review" && mode(), sent, next.jobs.map((j) => j.id), [...left_out], s.side === "run" && runners().map((r) => [r.id, r.state]), s.hunt && [state.fetching.results.length, state.counts.inbox], state.counts, today?.quiet?.length]);
       if (sig === shown) return;
       const had = stage.contains(document.activeElement) && document.activeElement.matches(".launch");
       shown = sig;
       const paint = () => {
         stage.dataset.scene = s.id;
         swap(stage, h("div", { class: "say" }, h("h1", {}, s.say), s.lead && h("p", { class: "lead" }, s.lead), s.hunt && hunt(), s.meter && meter(),
-          s.key && h("div", { class: "launchrow" }, h("button", { class: "launch" + (s.quiet ? " quietkey" : ""), disabled: !!s.off, onclick: s.act }, s.key), s.back && h("button", { class: "btn plain", onclick: s.back }, "Not now")), s.under && h("p", { class: "quiet under-key" }, s.under), s.extra),
+          s.key && h("div", { class: "launchrow" }, h("button", { class: "launch" + (s.quiet ? " quietkey" : ""), disabled: !!s.off, onclick: s.act }, s.key), s.back && h("button", { class: "btn plain", onclick: s.back }, "Not now")), s.under && h("p", { class: "quiet under-key" }, s.under), s.extra, ["go", "browse", "calm"].includes(s.id) && !s.extra && aiNote("No AI is set up. With one, Dossier can answer open questions and fit each letter to the job.")),
         s.side && h("div", { class: "side-" + s.side }, side(s.side)));
         drawFoot();
         if (had || (moved && s.id === "review")) $(".launch", stage)?.focus({ preventScroll: true });

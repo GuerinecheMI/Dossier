@@ -32,6 +32,7 @@ There is no account and no subscription. Your profile, resumes and applications 
 - **Scores the resume too.** It says what is weak for this job and shows each better wording before and after, for you to accept or turn down.
 - **Collects the replies.** If you connect your mailbox, employers' answers are listed next to your applications. It only reads.
 - **Helps with the interview.** Likely questions, what you can say from your own work, and what to ask them.
+- **Reads LinkedIn along with you, if you want.** A side panel rates the jobs on your screen, keeps the good ones and drafts a message to whoever is hiring. You send it, or let Dossier send it within limits you can read about. [LinkedIn doesn't allow this](docs/companion.md#linkedins-rules), so it's off until you accept that.
 - **Asks when it doesn't know.** A question it can't answer goes to you. Answer it once and it's used again.
 - **Starts from what you have.** Your profile comes from your GitHub page, LinkedIn's own PDF or an old resume.
 - **Works without AI.** AI is optional, and you choose which one.
@@ -100,7 +101,7 @@ To look around first with invented data, run `python tests/demo.py`.
 - **I check and submit** is the default. The form opens in a tab, filled in, and nothing is sent until you press the site's own button.
 - **Send in the background** submits by itself on supported sites, also when you have no window open. It's off until you turn it on, has a daily limit, and never sends the same posting twice.
 
-Dossier doesn't solve CAPTCHAs, sign in for you, guess about visas or salary, tick consent boxes on its own, or automate LinkedIn and Indeed.
+Dossier doesn't solve CAPTCHAs, sign in for you, guess about visas or salary, tick consent boxes on its own, or touch Indeed. On LinkedIn it sends only if you turn that on.
 
 ## AI is your choice
 
@@ -147,6 +148,7 @@ Contributions are welcome, and small ones count: a careers page that isn't read,
 | [The app's own browser](docs/own-browser.md) | How Dossier opens and runs its own tabs |
 | [Finding forms](docs/finding-forms.md) | From a listing to its form, and how that is measured |
 | [AI](docs/ai.md) | The choices, the guidelines and the checks |
+| [LinkedIn companion](docs/companion.md) | What it reads, what it asks the AI, and LinkedIn's rules |
 | [Resumes](docs/resumes.md) | Resumes and job matching |
 | [Replies](docs/replies.md) | Reading employers' answers from the person's own mailbox |
 | [Interface](docs/interface.md) | Screens, routes and the look |

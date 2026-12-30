@@ -36,6 +36,7 @@ PERSON = {
     "summary": "Telecom engineering student who sets up small networks, writes Python tools to watch them and builds ESP32 devices that report over MQTT. "
                "Used to explaining technical things to people who don't work with them, in Arabic, French or English.",
     "availability": "I can work 20 hours a week during the semester and full weeks from July to September", "years_experience": "1",
+    "facts": {"work_in": ["Algeria"], "pay": "900 EUR a month", "start": "Two weeks after an offer", "adult": "Yes"},
     "skills": ["Networking", "TCP/IP", "VLAN", "OSPF", "Linux", "Wireshark", "Python", "C++", "Embedded systems", "ESP32", "MQTT", "Git", "Technical support", "Translation"],
     "projects": [
         {"name": "Lab network monitor", "summary": "A Python service on a small Linux machine that checks 24 switches in the school lab and sends a message when one stops answering",

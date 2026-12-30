@@ -6,19 +6,22 @@ import { profile, state, subscribe } from "../lib/store.js";
 import { go, quietly } from "../lib/router.js";
 import { choice, empty, guard, menuButton, toast, waiting } from "../lib/ui.js";
 import { addJob } from "../parts/add-job.js";
-import { logo, row } from "../parts/job-bits.js";
-import { jobView } from "../parts/job-view.js";
+import { posting, verdict } from "../parts/job-bits.js";
+import { jobView, READING } from "../parts/job-view.js";
 import { move, moveMany } from "../parts/moves.js";
 import { findJobs } from "../main.js";
 
 const FOLDERS = ["inbox", "skipped", "closed"], PART = 60;
+const when = (n) => (n == null ? "No date" : n <= 0 ? "Today" : n === 1 ? "Yesterday" : n < 7 ? "This week" : n < 31 ? "This month" : "Older");
+/* The heading a job stands under, for each way to sort. */
+const HEAD = { best: (j) => verdict(j.score), new: (j) => when(daysAgo(j.posted || j.created_at)), company: () => "" };
 const NONE = { min: 0, type: "", source: "", company: "", days: 0, open: false };
 const SORTS = { best: ["Best match", (a, b) => b.score - a.score || (b.posted || "").localeCompare(a.posted || "")], new: ["Newest", (a, b) => (b.posted || b.created_at).localeCompare(a.posted || a.created_at) || b.score - a.score], company: ["Company", (a, b) => company(a).localeCompare(company(b)) || b.score - a.score] };
 
 export default {
   title: "Jobs", cls: "fixed",
   async open(root, args) {
-    let folder, all = [], list = [], id = null, view = null, shown = PART, me = {}, q = "", anchor = null, dead = false;
+    let folder, all = [], list = [], id = null, view = null, shown = PART, me = {}, q = "", anchor = null, dead = false, tab = READING[0];
     let f = { ...NONE, ...memory.get("filter", {}) }, sort = memory.get("sort", "best");
     if (!SORTS[sort]) sort = "best";
     const picked = new Set();
@@ -57,9 +60,11 @@ export default {
       const info = h("div", { class: "info" }, h("span", { class: "quiet" }, count(list.length, "job")), menuButton({ class: "sort" }, [icon("sort", 16), SORTS[sort][0]], () => Object.entries(SORTS).map(([k, [label]]) => ({ label, checked: sort === k, onclick: () => { sort = k; memory.set("sort", k); sift(); rows.scrollTop = 0; } })), { align: "end" }));
       bar.append(info);
     };
-    const line = (j) => row(j, { tag: "div", country: me.country, role: "option", id: "job" + j.id, "data-id": j.id, "aria-selected": "false", class: "row" + (picked.has(j.id) ? " picked" : "") },
+    const line = (j) => posting(j, { country: me.country, role: "option", id: "job" + j.id, "data-id": j.id, "aria-selected": "false", class: "row posting" + (picked.has(j.id) ? " picked" : "") },
       h("span", { class: "tick", "aria-hidden": "true" }, h("i", {}, icon("check", 16))),
       j.blocked ? h("span", { class: "limited", title: "The post limits this job to other places. You can still apply" }, icon("lock", 14), h("span", { class: "sr" }, "Limited to other places")) : null);
+    /* Rows from one place in the list to another, with a heading wherever a new group starts. */
+    const lines = (from, to) => list.slice(from, to).flatMap((j, i) => { const name = HEAD[sort](j), last = list[from + i - 1]; return [name && (!last || HEAD[sort](last) !== name) && h("div", { class: "grouphead", "aria-hidden": "true" }, name), line(j)].filter(Boolean); });
     const drawRows = () => {
       if (!list.length) {
         const first = folder === "inbox" && !all.length && !q;
@@ -69,10 +74,10 @@ export default {
           : empty(folder === "skipped" ? "No skipped jobs" : "Nothing set aside", folder === "skipped" ? "Jobs you skip come here, in case you change your mind." : "Jobs with words you never want to see come here."));
         return;
       }
-      swap(rows, list.slice(0, shown).map(line));
+      swap(rows, lines(0, shown));
       drawBulk();
     };
-    const more = () => { if (shown >= list.length) return; rows.append(...list.slice(shown, shown + PART).map(line)); shown += PART; };
+    const more = () => { if (shown >= list.length) return; rows.append(...lines(shown, shown + PART)); shown += PART; };
     rows.addEventListener("scroll", () => { if (rows.scrollTop + rows.clientHeight > rows.scrollHeight - 900) more(); }, { passive: true });
     const markRow = (into) => { for (const r of $$(".row", rows)) { const on = +r.dataset.id === id; r.classList.toggle("on", on); r.setAttribute("aria-selected", String(on || picked.has(+r.dataset.id))); if (on) { rows.setAttribute("aria-activedescendant", r.id); if (into) r.scrollIntoView({ block: "nearest" }); } } };
     const select = async (next, soft) => {
@@ -87,7 +92,7 @@ export default {
       quietly(id ? `${base}/${id}` : base);
       pane.scrollTop = 0;
       if (!id) return swap(pane, h("div", { class: "empty" }, h("p", {}, "Choose a job from the list to read it here.")));
-      view = jobView(pane, id, { back: narrow.matches ? ["Jobs", "#/jobs" + (folder === "inbox" ? "" : "/" + folder)] : null });
+      view = jobView(pane, id, { tab, ontab: (t) => { if (READING.includes(t)) tab = t; }, back: narrow.matches ? ["Jobs", "#/jobs" + (folder === "inbox" ? "" : "/" + folder)] : null });
     };
     const step = (n) => { const i = list.findIndex((j) => j.id === id); const next = list[i + n]; if (next) select(next.id); };
     const decide = guard(async (status) => {

@@ -19,7 +19,7 @@ from app.server import make_server  # noqa: E402
 from test_dossier import PROFILE, make  # noqa: E402
 
 ROW = {"id", "source", "title", "company", "location", "job_type", "posted", "score", "blocked", "status",
-       "approved_at", "applied_at", "created_at", "logo"}
+       "approved_at", "applied_at", "created_at", "logo", "pay", "gist", "skills"}
 
 
 def ago(**k):

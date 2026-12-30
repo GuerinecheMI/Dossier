@@ -6,14 +6,16 @@ import { profile, refresh } from "../lib/store.js";
 import { ask, copy, guard, menuButton, toast, waiting } from "../lib/ui.js";
 import { drawPost, marker } from "../lib/post.js";
 import { go } from "../lib/router.js";
+import { aiNote } from "./ai-setup.js";
 import { write } from "./ai.js";
-import { bars, logo, strong, verdict } from "./job-bits.js";
+import { logo, verdict } from "./job-bits.js";
 import { approve, move } from "./moves.js";
 import { resumeTab } from "./resume-tab.js";
 import { interviewTab } from "./interview-tab.js";
 import { hoursAndPay, shortTerms } from "./terms.js";
 
-const TABS = [["post", "Post"], ["letter", "Letter"], ["resume", "Resume"], ["notes", "Notes"], ["interview", "Interview"]];
+export const READING = ["post", "summary"]; // the tabs that stay chosen from one job to the next
+const TABS = [["post", "Post"], ["summary", "Summary"], ["letter", "Letter"], ["resume", "Resume"], ["notes", "Notes"], ["interview", "Interview"]];
 const SENT = ["applied", "interview", "offer", "rejected"];
 
 /* opts: tab, back (label and address of the way back), ontab(tab). Returns {job, act(name), close()}. */
@@ -69,7 +71,7 @@ export function jobView(root, id, opts = {}) {
     const body = $(".tabbody", box);
     body.className = "tabbody " + tab;
     body.setAttribute("aria-label", TABS.find(([k]) => k === tab)[1]);
-    leave = { post: postTab, letter: letterTab, resume: resumeTab, notes: notesTab, interview: interviewTab }[tab](body, { job, me, id, update: (j) => { job = j; drawHead(); }, reload: load, setTab }) || null;
+    leave = { post: postTab, summary: summaryTab, letter: letterTab, resume: resumeTab, notes: notesTab, interview: interviewTab }[tab](body, { job, me, id, update: (j) => { job = j; drawHead(); }, reload: load, setTab }) || null;
     if (box.parentElement.scrollTop > 260) box.parentElement.scrollTop = $(".tabs", box).offsetTop;
   };
   const keys = (e) => {
@@ -91,26 +93,37 @@ export function jobView(root, id, opts = {}) {
   return { ready, get job() { return job; }, reload: load, async close() { if (!(await settle())) return false; dead = true; removeEventListener("keydown", press); } };
 }
 
-/* ---------- the post, with the reasons for its score ---------- */
+/* ---------- the post, and nothing else ---------- */
 const ABOUT = [["title", /^title|work, (like|close|not)/i], ["check", /limit|speaker|senior|years|don't list|kept at/i], ["skill", /skills/i], ["place", /open to where|countries/i], ["kind", /asked for|full-time|part-time|junior|beginner/i]];
 const about = (r) => (r.points < 0 ? "check" : ABOUT.find(([, re]) => re.test(r.text))?.[0] || "skill");
 
 function postTab(body, { job, me }) {
   const p = me.preferences || {}, m = job.match || {};
   const paint = marker({ skill: [...(m.matched || []).map((x) => x.skill), ...(me.skills || [])], title: [...(p.titles || []), ...(p.keywords || [])], kind: [...(p.job_types || []), "part-time", "part time", "internship"], lack: job.missing || [] });
+  swap(body, h("div", { class: "text" }, h("h2", { class: "sr" }, "The post"), job.description ? drawPost(job.description, paint) : h("div", { class: "empty" }, h("h2", {}, "The job site gave no text"), h("p", {}, "Open the job page to read the post."))));
+}
+
+/* ---------- the summary: is it for me, what is it, what do I lack. How the score adds up is one press further ---------- */
+const plainly = (r) => r.text.replace(/ \((?=[^)]{40,}\))[^)]*\)/, "");
+function summaryTab(body, { job }) {
+  const m = job.match || {}, b = job.brief || {}, names = (list) => (list || []).map((x) => x.skill || x);
+  const have = names(m.matched), near = (m.related || []).map((x) => (x.via && x.via !== x.skill ? `${x.skill} (you know ${x.via})` : x.skill)), lack = names(m.missing || job.missing);
   const plus = job.reasons.filter((r) => r.points > 0), sum = Math.min(100, 10 + plus.reduce((n, r) => n + r.points, 0));
-  const names = (list) => (list || []).map((x) => x.skill || x);
-  const skill = (name, list, cls) => list.length > 0 && h("div", { class: "skills " + cls }, h("h3", {}, name), h("ul", {}, list.map((s) => h("li", {}, s))));
-  const have = names(m.matched), near = (m.related || []).map((x) => x.via && x.via !== x.skill ? `${x.skill} (you know ${x.via})` : x.skill);
+  const good = plus.filter((r) => about(r) !== "skill"), check = job.reasons.filter((r) => r.points < 0 || (!r.points && !/^None of your skills/.test(r.text))).filter((r) => !/^(Kept at|Asks for several)/.test(r.text));
+  const part = (name, ...kids) => h("section", {}, h("h3", {}, name), kids);
+  const list = (name, rows, cls) => rows.length > 0 && part(name, h("ul", { class: cls || "says" }, rows.map((x) => h("li", { dir: "auto" }, x))));
+  const skills = (name, rows, cls) => rows.length > 0 && h("div", { class: "skills " + cls }, h("h4", {}, name), h("ul", {}, rows.map((x) => h("li", {}, x))));
   swap(body,
-    h("div", { class: "text" }, h("h2", { class: "sr" }, "The post"), job.description ? drawPost(job.description, paint) : h("div", { class: "empty" }, h("h2", {}, "The job site gave no text"), h("p", {}, "Open the job page to read the post."))),
-    h("aside", { class: "match", "aria-label": "Match" }, hoursAndPay(job),
-      h("div", { class: "total" + (strong(job.score) ? " hot" : "") }, h("b", {}, job.score), h("span", {}, verdict(job.score), h("small", {}, "out of 100")), bars(job.score, true)),
+    h("header", { class: "verdict" }, h("b", {}, job.score), h("div", {}, h("h2", {}, verdict(job.score)), h("p", {}, m.percent != null ? `You have ${m.percent}% of the skills this post names.` : "The post names no skills to compare."))),
+    ((b.pay && !job.terms?.pay) || b.years > 0) && h("dl", { class: "terms" }, b.pay && !job.terms?.pay && h("div", {}, h("dt", {}, "Pay"), h("dd", {}, b.pay)), b.years > 0 && h("div", {}, h("dt", {}, "Experience"), h("dd", {}, count(b.years, "year")))),
+    hoursAndPay(job),
+    list("What you'd do", (b.duties || []).slice(0, 3)),
+    (good.length > 0 || check.length > 0) && h("div", { class: "pair" }, list("In your favour", good.map(plainly), "says yes"), list("Check first", check.map(plainly), "says check")),
+    (have.length > 0 || near.length > 0 || lack.length > 0) && part("Skills", skills("You have", have, "have"), skills("Close to what you know", near, "near"), skills("Not in your profile", lack.slice(0, 8), "lack"),
+      lack.length > 0 && h("p", { class: "quiet" }, "If you know one of these, ", h("a", { href: "#/profile" }, "add it to your profile"), ".")),
+    h("details", { class: "adds" }, h("summary", {}, "How the score adds up"),
       h("div", { class: "stack", vars: { cut: job.score }, "aria-hidden": "true" }, h("i", { class: "base", vars: { n: 10 } }), plus.map((r) => h("i", { class: about(r), vars: { n: r.points } })), sum > job.score && h("u", { vars: { from: job.score, to: sum } })),
-      h("ul", { class: "why" }, job.reasons.map((r) => h("li", { class: about(r) }, h("b", {}, r.points > 0 ? "+" + r.points : r.points || ""), h("span", {}, r.text.replace(/ \((?=[^)]{40,}\))[^)]*\)/, ""))))),
-      m.percent != null && h("p", { class: "cover" }, `You have ${m.percent}% of the skills this post names.`),
-      skill("You have", have, "have"), skill("Close to what you know", near, "near"), skill("Not in your profile", names(m.missing || job.missing).slice(0, 14), "lack"),
-      (m.missing || job.missing || []).length > 0 && h("p", { class: "quiet" }, "If you know one of these, ", h("a", { href: "#/profile" }, "add it to your profile"), ".")));
+      h("ul", { class: "why" }, h("li", { class: "base" }, h("b", {}, "+10"), h("span", {}, "Every job starts with these")), job.reasons.map((r) => h("li", { class: about(r) }, h("b", {}, r.points > 0 ? "+" + r.points : r.points || ""), h("span", {}, plainly(r)))))));
 }
 
 /* Saves a text box by itself. leave() resolves to false when the text couldn't be saved. */
@@ -162,7 +175,7 @@ function letterTab(body, ctx) {
   swap(body, h("div", { class: "desk" },
     h("div", { class: "tools" }, !locked && h("button", { class: "btn small", onclick: redo(false) }, icon("refresh", 16), "Write it again"), !locked && h("button", { class: "btn small", onclick: redo(true) }, "Write with AI"), job.status === "ready" && h("button", { class: "btn small", onclick: unlock }, icon("pen", 16), "Edit"),
       h("button", { class: "btn small", onclick: () => copy(area.value, "Letter copied") }, icon("copy", 16), "Copy"), h("a", { class: "btn small", href: `/print/${id}/letter`, target: "_blank" }, icon("download", 16), "Print or PDF"), h("span", { class: "grow" }), saved, length),
-    flags, h("div", { class: "a4" }, h("div", { class: "me" }, h("b", {}, me.full_name || "Your name"), h("span", {}, contact.join(" | "))), h("div", { class: "write" }, under, area))));
+    !locked && aiNote("Dossier put this letter together from your profile. An AI can fit the wording to this job.", ctx.reload), flags, h("div", { class: "a4" }, h("div", { class: "me" }, h("b", {}, me.full_name || "Your name"), h("span", {}, contact.join(" | "))), h("div", { class: "write" }, under, area))));
   show();
   return keep.leave;
 }

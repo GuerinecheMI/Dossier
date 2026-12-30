@@ -10,7 +10,7 @@ import { ours, own } from "../parts/connect.js";
 
 export default {
   title: "Settings",
-  async open(root) {
+  async open(root, [at]) {
     const s = await get("/api/settings");
     const part = (name, text, ...kids) => h("section", { class: "setting" }, h("div", {}, h("h2", {}, name), h("p", { class: "quiet" }, text)), h("div", { class: "does" }, kids));
 
@@ -59,7 +59,7 @@ export default {
       solo ? part("Other sites", "Dossier reads the job sites it knows, and fills in Greenhouse, Lever, Ashby and Workable forms. For careers pages and forms elsewhere it needs your browser's permission.", sites)
         : part("Browser extension", own() ? "Only for “My browser”, and for saving a job from any site with one press." : "It fills in application forms from your profile, and saves jobs from any site.", seen, h("div", { class: "paircode" }, h("code", { "aria-label": "Pairing code" }, s.token), copyCode),
         h("ol", { class: "howto" }, h("li", {}, "In Chrome open ", h("code", {}, "chrome://extensions"), ", in Edge ", h("code", {}, "edge://extensions"), ", and turn on Developer mode."), h("li", {}, "Press Load unpacked and choose the ", h("code", {}, "extension"), " folder inside the Dossier folder."), h("li", {}, "Press the Dossier button in your browser, paste the code and press Pair with Dossier."))),
-      part("AI", "Writes answers to open questions, letters and resumes from your profile. What it writes is checked against your profile, and Dossier works without it too.", ai.el),
+      Object.assign(part("AI", "Writes answers to open questions, letters and resumes from your profile. What it writes is checked against your profile, and Dossier works without it too.", ai.el), { id: "ai-part" }),
       part("Your data", solo ? "Your profile, jobs, letters and answers are kept inside this extension, on this computer. Removing the extension deletes them, so save a backup now and then." : "Your profile, jobs, letters and answers are in one file on this computer.",
         solo ? h("p", { class: "quiet" }, "Coming from the Dossier program? Save a backup there, under Settings, and restore it here.") : h("div", { class: "where" }, h("code", {}, s.data_path), h("button", { class: "tool", title: "Copy the path", "aria-label": "Copy the path", onclick: () => copy(s.data_path, "Path copied") }, icon("copy", 18))),
         h("div", { class: "acts" }, h("button", { class: "btn", onclick: backup }, icon("download", 18), "Save a backup"), h("button", { class: "btn", onclick: () => file.click() }, icon("upload", 18), "Restore a backup"), file)),
@@ -67,6 +67,7 @@ export default {
       !solo && part("Stop Dossier", "It keeps running after you close this page, so it can look for jobs. While it's stopped, nothing is searched or sent.", h("div", { class: "acts" }, h("button", { class: "btn", onclick: stop }, icon("power", 18), "Stop Dossier"))),
       part("Delete everything", "Removes your profile, answers, jobs and letters from this computer. It can't be undone.", h("div", { class: "acts" }, h("button", { class: "btn bad", onclick: wipe }, icon("bin", 18), "Delete everything"))))));
     const off = subscribe(drawSeen);
+    if (at === "ai") requestAnimationFrame(() => { const el = document.getElementById("ai-part"); el?.scrollIntoView({ block: "start" }); el?.querySelector("select")?.focus({ preventScroll: true }); });
     return { close() { ai.close(); off(); return true; } };
   },
 };

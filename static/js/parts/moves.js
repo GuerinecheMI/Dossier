@@ -4,6 +4,7 @@ import { count, STAGES } from "../lib/format.js";
 import { go } from "../lib/router.js";
 import { refresh } from "../lib/store.js";
 import { ask, toast } from "../lib/ui.js";
+import { wholeProfile } from "./whole.js";
 
 let last = "";
 const SAID = { shortlist: "Shortlisted. The letter is written", skipped: "Skipped", applied: "Marked as applied", interview: "Moved to Interview. Well done", offer: "Moved to Offer. Congratulations", rejected: "Moved to Rejected", inbox: "Back in Jobs", ready: "Approved and ready to send" };
@@ -13,6 +14,7 @@ export async function move(id, status) { const job = await post(`/api/jobs/${id}
 export async function moveMany(ids, status) { const r = await post("/api/jobs/bulk", { ids, status }); tell(ids, status, r.undo, `${count(r.moved, "job")} ${status === "skipped" ? "skipped" : status === "shortlist" ? "shortlisted" : "moved to " + STAGES[status]}`); return r; }
 /* Approving checks the letter first. Resolves to the job, or null when the person stopped. */
 export async function approve(id) {
+  if (!(await wholeProfile())) return null;
   const job = await get("/api/jobs/" + id);
   if (!job.letter && !(await ask({ title: "Approve without a letter?", text: "This job has no letter yet. Some forms don't ask for one.", ok: "Approve" }))) return null;
   if (job.claims.length && !(await ask({ title: "Check the letter first", text: `It mentions things your profile doesn't: ${job.claims.join(", ")}. If they're true, add them to your profile. If not, take them out.`, ok: "Approve anyway", cancel: "Go back" }))) return null;

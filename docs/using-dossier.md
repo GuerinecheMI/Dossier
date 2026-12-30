@@ -18,9 +18,9 @@ To see Dossier the way a new user does, open Settings and press **Open a practic
 
 **Step by step:**
 
-1. **Profile:** check it first. Every score, letter, CV and form answer comes from it.
+1. **Profile:** check it first. Every score, letter, CV and form answer comes from it, and nothing is sent until it has your name, email, phone, city, country, skills and a job, project or school. **Write these for me** drafts the headline, summary and introduction from the rest of your profile.
 2. **Find new jobs:** happens by itself every 12 hours, or press the button. It reads the job sites listed in Where to look, the careers pages you added there, and those of companies that suit you. Dossier [finds the companies by itself](companies.md).
-3. **Jobs:** press Shortlist or Skip. The arrow keys move, `a` shortlists, `s` skips, `z` undoes and `x` selects several. Press `?` for all shortcuts and Ctrl+K to find anything.
+3. **Jobs:** read the post, or open the **Summary** tab to see how it fits you, the pay and what they ask for. Then press Shortlist or Skip. The arrow keys move, `a` shortlists, `s` skips, `z` undoes and `x` selects several. Press `?` for all shortcuts and Ctrl+K to find anything.
 4. **Shortlist:** the letter is already written. Read it in the Letter tab, edit it, then press Approve.
 5. **Ready to send:** with auto-apply on, it's sent for you. Otherwise open the job page, fill in the form, attach your CV, check it and submit.
 6. Press **Mark as applied** to track it.
@@ -70,7 +70,11 @@ The app fills in forms without it. Use it if you want that to happen in your eve
 2. Press Load unpacked and choose the `extension` folder.
 3. In Dossier, open Settings and copy the pairing code. Paste it into the extension.
 
+**On the page of a job**, a card comes up by itself. “Apply for me” goes to the form in the same tab and fills it in while you watch: a pointer shows each field, and Stop ends it. You check the form and press submit, unless you turned on sending in the background. “Save job” keeps the job for later. It works on Greenhouse, Lever, Ashby and Workable, and on other sites once you press **Work on other job sites too** in the extension. LinkedIn, Indeed and similar sites are left out, because they forbid it. On the Auto-apply page, “When you open a job page” can also let it start by itself, or turn the card off. If no card comes up, press **Apply for me on this page** in the extension.
+
 **Fill this form** is for applying by hand. It fills empty fields only and never submits, ticks a consent box, fills a password or attaches a file. Questions it can't answer show up in Saved answers. Answer one once and it's filled in next time.
+
+**Open the LinkedIn companion** opens a panel beside the page that rates the jobs you browse there and drafts messages to the people hiring, or sends them if you turn that on. Read [what it does and its risk](companion.md) first.
 
 **Save this job** adds the job you're looking at to your Shortlist. Use it on LinkedIn, Indeed or any other job page.
 

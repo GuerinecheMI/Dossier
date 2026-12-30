@@ -7,10 +7,12 @@ import { go } from "../lib/router.js";
 import { refresh, state } from "../lib/store.js";
 import { ask, field, guard, toast, toggle } from "../lib/ui.js";
 import { wrong } from "../screens/profile.js";
+import { aiReady, offerAi } from "./ai-setup.js";
 import { onPlug, ours, plug } from "./connect.js";
 
-const AI = globalThis.DossierAI, { MODELS } = globalThis.DossierModels;
-const call = (path, body) => post("/api/ai/" + path, body);
+export const AI = globalThis.DossierAI, { MODELS } = globalThis.DossierModels;
+export const size = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB");
+export const call = (path, body) => post("/api/ai/" + path, body);
 
 /* The downloaded model lives in the extension. This page reaches it through the extension's script on this page (pair.js). */
 const asked = new Map();
@@ -34,18 +36,19 @@ AI.model = async (what, more = {}) => {
 
 /* Writes a letter, suggests wording for a resume, or thinks of interview questions. Resolves to what changed, or null when there is no AI yet and the person was told. */
 export async function write(kind, id) {
-  const builtin = await AI.ready();
-  const { ai } = await get("/api/settings");
-  if (!state.writes && !builtin.includes(ai.builtin)) {
-    if (await ask({ title: "Set up an AI first", text: ai.builtin ? "The AI you chose isn't ready in this browser yet. Settings shows what it needs." : "Dossier can use an AI in your browser, one you run yourself, or one from a company with your own key. You choose in Settings.", ok: "Open Settings" })) go("settings");
-    return null;
+  if (!(await aiReady())) {
+    if (state.ai) { if (await ask({ title: "The AI isn't ready yet", text: "The AI you chose isn't ready in this browser. Settings shows what it needs.", ok: "Open Settings" })) go("settings/ai"); return null; }
+    if ((await offerAi({ without: "" })) !== true || !(await aiReady())) return null;
   }
   toast("Writing. This can take a minute", { ms: 5000 });
-  return AI.run(await call("start", { kind, job_id: id, builtin }), call);
+  return AI.run(await call("start", { kind, job_id: id, builtin: await AI.ready() }), call);
 }
 
+/* The headline, the summary and the sentence that opens letters, written from the saved profile. Nothing is saved: the person reads them first. */
+export const describe = async () => (await AI.run(await call("start", { kind: "about", builtin: await AI.ready() }), call)).about;
+
 /* ---------- settings ---------- */
-const COMPANY = { openai: ["OpenAI", "https://platform.openai.com/api-keys"], anthropic: ["Anthropic", "https://platform.claude.com/settings/keys"] };
+export const COMPANY = { openai: ["OpenAI", "https://platform.openai.com/api-keys"], anthropic: ["Anthropic", "https://platform.claude.com/settings/keys"] };
 const RELAY = "https://github.com/GuerinecheMI/Dossier/blob/main/relay/README.md";
 const NEEDS = "It needs 22 GB of free space on the drive that holds your Chrome profile, and a graphics card with more than 4 GB of memory, or 16 GB of RAM and 4 processor cores.";
 
@@ -74,7 +77,6 @@ export function aiSettings(first) {
       downloadable: () => h("div", { class: "acts" }, download, h("p", { class: "quiet grow" }, "Chrome downloads it once, and it can take a while.")),
       unavailable: () => line(false, "This computer or browser can't run it right now. " + NEEDS), none: () => line(false, "This browser doesn't have one. Chrome on a computer does. " + NEEDS) }[local] || (() => line(false, "Checking")))();
   };
-  const size = (n) => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB";
   const model = (what, more) => guard(async () => { try { await AI.model(what, more); } finally { await see(); } });
   const downloaded = () => {
     if (!plug.here) return line(false, ours() ? "This one runs in Dossier's own window. Open Dossier there to download it" : "This one runs in Dossier's browser extension. Install it first, then come back here");
@@ -134,6 +136,8 @@ export function aiSettings(first) {
       hint: "A larger AI writes better. With none, open questions wait for you" });
     who.addEventListener("change", async (e) => { if (await save({ writer: e.target.value }, who)) { draw(); if (s.ai.writer === "ollama") look(); } });
     const style = field({ key: "style", label: "Your own guidelines", rows: 3, value: s.ai.style, placeholder: "For example: keep it short, mention that I can start in July", hint: "Added to Dossier's writing rules. The AI may only use facts from your profile" });
+    const wishes = h("div", { class: "suggest" }, "Often used", ["Keep it short.", "Sound friendly, not formal.", "Mention when I can start.", "Say that I work remotely."].filter((x) => !s.ai.style.includes(x)).map((x) => h("button", { type: "button", onclick: guard(async () => { if (await save({ style: [s.ai.style, x].filter(Boolean).join(" ") }, style)) draw(); }) }, x)));
+    if (wishes.childNodes.length > 1) style.append(wishes);
     style.addEventListener("change", (e) => save({ style: e.target.value.trim() }, style));
     swap(box, browser(), who, COMPANY[s.ai.writer] ? company(s.ai.writer) : { relay, ollama }[s.ai.writer]?.(), style);
     if (had) box.querySelector(`[data-key="${had}"]`)?.focus();

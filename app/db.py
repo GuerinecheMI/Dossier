@@ -8,12 +8,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import brief
 from .core import score_job
 
 FOLDERS = ("inbox", "shortlist", "ready", "applied", "interview", "offer", "rejected", "skipped")
 SENT = ("applied", "interview", "offer", "rejected")
 APPLY_STATES = ("queued", "filling", "submitting", "applied", "questions", "needs_you", "unsure")
-PRIVATE = ("token", "token_own", "ai_keys", "mailbox")  # never in a backup, never taken from one, kept when one is restored
+PRIVATE = ("token", "token_own", "ai_keys", "mail", "companion_send", "mailbox")  # never in a backup, never taken from one, kept when one is restored
 KEPT = PRIVATE + ("companies",)  # the downloaded list of companies is public, but it needn't be in a backup either
 RESUME_FILE = "resume.pdf"  # the PDF uploaded for auto-apply, next to the database
 SENT = ("applied", "interview", "offer", "rejected")
@@ -23,7 +24,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, twin TEXT NOT NULL, source TEXT, title TEXT NOT NULL, company TEXT,
   url TEXT, location TEXT, location_full TEXT, job_type TEXT, posted TEXT, description TEXT,
   score INTEGER DEFAULT 0, reasons TEXT DEFAULT '[]', blocked INTEGER DEFAULT 0, status TEXT DEFAULT 'inbox',
-  letter TEXT DEFAULT '', notes TEXT DEFAULT '', approved_at TEXT, applied_at TEXT, created_at TEXT NOT NULL, form TEXT DEFAULT '');
+  letter TEXT DEFAULT '', notes TEXT DEFAULT '', approved_at TEXT, applied_at TEXT, created_at TEXT NOT NULL, form TEXT DEFAULT '', brief TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS looked (company TEXT PRIMARY KEY, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS trails (job_id INTEGER PRIMARY KEY, at TEXT NOT NULL, why TEXT DEFAULT '', place TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS pages (key TEXT PRIMARY KEY, url TEXT NOT NULL, name TEXT DEFAULT '', learned INTEGER DEFAULT 0, score INTEGER DEFAULT 0,
@@ -45,7 +46,7 @@ CREATE TABLE IF NOT EXISTS applications (
 """
 TABLES = {
     "jobs": ["id", "key", "twin", "source", "title", "company", "url", "location", "location_full", "job_type", "posted",
-             "description", "score", "reasons", "blocked", "status", "letter", "notes", "approved_at", "applied_at", "created_at", "form"],
+             "description", "score", "reasons", "blocked", "status", "letter", "notes", "approved_at", "applied_at", "created_at", "form", "brief"],
     "history": ["id", "job_id", "at", "what"],
     "answers": ["id", "question", "answer", "options"],
     "resumes": ["job_id", "choices", "frozen"],
@@ -54,9 +55,12 @@ TABLES = {
     "store": ["name", "value"],
     "applications": ["job_id", "state", "run", "reason", "detail", "questions", "url", "attempts", "created_at", "updated_at", "submitted_at"],
 }
-LIST_COLUMNS = "id, source, title, company, location, job_type, posted, score, blocked, status, approved_at, applied_at, created_at"
+LIST_COLUMNS = "id, source, title, company, location, job_type, posted, score, blocked, status, approved_at, applied_at, created_at, brief, reasons"
 # Renamed columns, so that a plain "company" still means the job's own.
 LOGO_JOIN = "LEFT JOIN (SELECT company AS logo_key, name AS logo_name FROM logos) ON logo_key=company_key(company)"
+
+
+SKILLS_FOUND = "Your skills in the post: "  # as core.score_job says it
 
 
 def now():
@@ -87,9 +91,11 @@ class Store:
         self.con.row_factory = sqlite3.Row
         self.con.execute("PRAGMA secure_delete=ON")
         self.con.executescript(SCHEMA)
-        if "form" not in [r["name"] for r in self.con.execute("PRAGMA table_info(jobs)")]:  # made before finder.py
-            with self.con:
-                self.con.execute("ALTER TABLE jobs ADD COLUMN form TEXT DEFAULT ''")
+        there = [r["name"] for r in self.con.execute("PRAGMA table_info(jobs)")]
+        for column in ("form", "brief"):  # made before finder.py or brief.py
+            if column not in there:
+                with self.con:
+                    self.con.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT DEFAULT ''")
 
     def rows(self, sql, args=()):
         with self.lock:
@@ -142,10 +148,10 @@ class Store:
                 score, reasons, blocked = score_job(j, profile)
                 cur = self.con.execute(
                     "INSERT INTO jobs (key,twin,source,title,company,url,location,location_full,job_type,posted,description,"
-                    "score,reasons,blocked,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "score,reasons,blocked,status,created_at,brief) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (key, twin, j.get("source", ""), j["title"][:300], j.get("company", "")[:200], j["url"], j.get("location", "")[:200],
                      j.get("location_full", ""), j.get("job_type", ""), j.get("posted", ""), j.get("description", "")[:60000],
-                     score, json.dumps(reasons, ensure_ascii=False), int(blocked), status, now()))
+                     score, json.dumps(reasons, ensure_ascii=False), int(blocked), status, now(), brief.row(j)))
                 added.append(cur.lastrowid)
                 self.con.execute("INSERT INTO history (job_id,at,what) VALUES (?,?,?)", (cur.lastrowid, now(), j.get("source") if "you" in j.get("source", "") else f"Found on {j.get('source')}"))
         return added
@@ -156,12 +162,12 @@ class Store:
         for i in range(0, len(ids), BATCH):
             part = ids[i:i + BATCH]
             jobs = self.rows(f"SELECT * FROM jobs WHERE id IN ({','.join('?' * len(part))})", part)
-            scored = [(score, json.dumps(reasons, ensure_ascii=False), int(blocked), j["id"])
+            scored = [(score, json.dumps(reasons, ensure_ascii=False), int(blocked), brief.row(j), j["id"])
                       for j in jobs for score, reasons, blocked in [score_job(j, profile)]]
             with self.lock, self.con:
                 if not current():
                     return
-                self.con.executemany("UPDATE jobs SET score=?, reasons=?, blocked=? WHERE id=?", scored)
+                self.con.executemany("UPDATE jobs SET score=?, reasons=?, blocked=?, brief=? WHERE id=?", scored)
 
     def job(self, job_id):
         found = self.rows("SELECT * FROM jobs WHERE id=?", (job_id,))
@@ -170,8 +176,13 @@ class Store:
     def listed(self, where, args=(), order="score DESC, posted DESC, id DESC", limit=-1, extra=""):
         """Job rows as every list shows them. extra adds columns."""
         logo, join = ("COALESCE('/logo/' || NULLIF(logo_name,''), '')", LOGO_JOIN) if self.logos else ("''", "")
-        return self.rows(f"SELECT {LIST_COLUMNS}, {logo} AS logo{', ' + extra if extra else ''} FROM jobs {join} WHERE {where} "
-                         f"ORDER BY {order} LIMIT ?", (*args, limit))
+        found = self.rows(f"SELECT {LIST_COLUMNS}, {logo} AS logo{', ' + extra if extra else ''} FROM jobs {join} WHERE {where} "
+                          f"ORDER BY {order} LIMIT ?", (*args, limit))
+        for j in found:
+            told, why = json.loads(j.pop("brief") or "{}"), json.loads(j.pop("reasons") or "[]")
+            skills = next((r["text"][len(SKILLS_FOUND):] for r in why if r["text"].startswith(SKILLS_FOUND)), "")
+            j.update(pay=told.get("pay", ""), gist=told.get("gist", ""), skills=skills.split(", ")[:3] if skills else [])
+        return found
 
     def folder_jobs(self, folder, query="", limit=20000):
         if folder == "all":

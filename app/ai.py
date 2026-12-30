@@ -179,7 +179,7 @@ def complete(app, who, task):
             return str((reply.get("message") or {}).get("content") or "")
         if who == "relay":
             return _relay(_keys(app.store).get(who, ""), ai["relay"], {k: task[k] for k in ("system", "prompt", "schema")})
-        return {"openai": _openai, "anthropic": _anthropic}[who](_keys(app.store).get(who, ""), ai["models"][who], task)
+        return {"openai": _openai, "anthropic": _anthropic}[who](_keys(app.store).get(who, ""), task.get("model") or ai["models"][who], task)
     except urllib.error.HTTPError as e:
         raise Refused(_why(who, e) if who in NAMES else f"Ollama couldn't do it ({e.code}). Check the model's name in Settings", 502)
     except (OSError, ValueError) as e:
@@ -204,13 +204,15 @@ def public(task):
 
 
 def start(app, body):
-    """A letter, a CV or a test that the person asked for."""
+    """A letter, a CV, the descriptions in the profile or a test that the person asked for."""
     kind = body.get("kind")
     by = engine(app, kind, body.get("builtin"))
     if not by:
         raise Refused("There is no AI to do this yet. Set one up in Settings", 400)
     if kind == "test":
         return add(app, kind, by, {"system": "Reply with the word asked for.", "prompt": "The word is: ready", "schema": writer._object(word=writer.TEXT)})
+    if kind == "about":
+        return add(app, kind, by, writer.about_task(app.profile, app.settings["ai"]["style"]))
     try:
         job = app.need(body.get("job_id"))
     except (TypeError, ValueError):
@@ -302,6 +304,11 @@ def _job(app, task):
     return app.need(task["job_id"])
 
 
+def _companion():
+    from . import companion  # it uses this file, so it is only fetched when needed
+    return companion
+
+
 def _keep_letter(app, task, letter, wrong):
     if wrong:
         raise Refused("The AI kept adding things your profile doesn't say, so your letter is unchanged: " + ", ".join(wrong[:5]), 422)
@@ -326,6 +333,11 @@ def _keep_cv(app, task, made, wrong):
     return {"changed": len(made["rewrite"]) + ("summary" in made) + ("headline" in made), "kept": len(wrong)}
 
 
+def _keep_about(app, task, made, wrong):
+    """Goes back to the page, where the person reads and saves it. What failed twice is left out."""
+    return {"about": {**(task.get("first") or {}), **made}, "kept": len(wrong)}
+
+
 def _keep_answer(app, task, answer, wrong):
     """An answer to a question on a form. With problems it is still a start for the person, and marked as such."""
     q = task["q"]
@@ -344,13 +356,17 @@ READ = {
     "test": lambda app, task, r: (r, [] if "ready" in r.lower() else ["the word"]),
     "letter": lambda app, task, r: writer.read_letter(r, _job(app, task), app.profile, task["draft"]),
     "cv": lambda app, task, r: writer.read_cv(r, _job(app, task), app.profile, task["lines"]),
+    "about": lambda app, task, r: writer.read_about(r, app.profile),
     "answer": lambda app, task, r: writer.read_answer(r, task["q"], _job(app, task), app.profile),
     "fields": lambda app, task, r: (writer.read_fields(r, task["labels"]), []),
+    "fit": lambda app, task, r: (_companion().read_fit(r), [] if _companion().read_fit(r) else ["the reply couldn't be read"]),
+    "reach": lambda app, task, r: _companion().read_reach(app, task, r),
     "prep": lambda app, task, r: _part("prep").read(app, task, r),
     "button": lambda app, task, r: (writer.read_button(r, task["texts"]), []),
 }
-KEEP_IT = {"test": lambda app, task, r, wrong: {"ok": not wrong}, "letter": _keep_letter, "cv": _keep_cv, "answer": _keep_answer,
+KEEP_IT = {"test": lambda app, task, r, wrong: {"ok": not wrong}, "letter": _keep_letter, "cv": _keep_cv, "about": _keep_about, "answer": _keep_answer,
            "fields": _keep_fields, "button": lambda app, task, r, wrong: {"text": r},
+           "fit": lambda app, task, r, wrong: r or {}, "reach": lambda app, task, r, wrong: _companion().keep_reach(app, task, r, wrong),
            "prep": lambda app, task, r, wrong: _part("prep").keep(app, task, r, wrong)}
 
 

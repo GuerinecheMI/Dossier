@@ -470,7 +470,7 @@
 
   // ---------- for a form that the person checks ----------
   // Marks a field until it's changed: "guess" was filled in but may be wrong, "open" is still theirs to fill in.
-  const LOOK = { guess: "3px solid #ffc800", open: "3px dashed #d4380d" };
+  const LOOK = { "": "", guess: "3px solid #ffc800", open: "3px dashed #d4380d" };
   const boxOf = (f) => (f.buttons ? f.els[0] : f.type === "radio" || f.type === "checkboxes" || f.type === "checkbox" ? f.els[0].closest("fieldset, [role=radiogroup], [role=group]") || up(f.els[0])
     : f.type === "combobox" ? control(f.els[0]) : f.type === "file" ? up(f.els[0]) : f.type === "select" ? dressed(f.els[0]) || f.els[0] : f.els[0]);
   function mark(id, kind) {
@@ -485,6 +485,17 @@
     if (!box) return;
     box.scrollIntoView({ block: "center", behavior: "smooth" });
     (f.buttons ? f.buttons[0] : f.els[0]).focus({ preventScroll: true });
+  }
+
+  // Brings a field, or the button that opens, continues or sends the form, into view and says where it is, for the pointer that
+  // shows the person what Dossier does (pointer.js).
+  function place(what) {
+    const f = found.get(what);
+    const el = f ? boxOf(f) : { apply: () => applies()[0], next: () => nextButtons()[0], submit: () => submitButtons()[0] }[what]?.();
+    if (!el) return null;
+    el.scrollIntoView({ block: "center", behavior: "instant" });
+    const r = el.getBoundingClientRect();
+    return r.width && r.height ? { x: r.left + Math.min(r.width / 2, 160), y: r.top + Math.min(r.height / 2, 60) } : null;
   }
 
   // ---------- state of the page ----------
@@ -574,6 +585,8 @@
   const EMBEDDED = /^https:\/\/((job-)?boards(\.eu)?\.greenhouse\.io\/embed\/job_app|jobs\.(lever\.co|ashbyhq\.com)\/)/;
   const clickable = () => all("a[href], button, [role=button], input[type=button], input[type=submit]").filter((b) => shown(b) && !ignored(b));
 
+  const applies = () => clickable().filter((b) => !b.getAttributeNames().some((n) => /sitekey/.test(n)) && APPLY.test(buttonText(b).replace(/[^\p{L}\p{N} ']+/gu, " ").trim()));
+
   // {url} to go to, {text} of the one button to press, {many: true} when it isn't clear which job one is for, or null.
   function way() {
     const frame = all("iframe").find((f) => EMBEDDED.test(f.src));
@@ -585,7 +598,7 @@
       if (doc && shown(f) && /^https:/.test(f.src) && doc.querySelector("input[type=file]") && doc.querySelector("input[type=email], input[name*=email i]")) return { url: f.src };
     }
     // A site that checks for robots behind its Apply button wants a person to press it.
-    const found = clickable().filter((b) => !b.getAttributeNames().some((n) => /sitekey/.test(n)) && APPLY.test(buttonText(b).replace(/[^\p{L}\p{N} ']+/gu, " ").trim()));
+    const found = applies();
     const links = [...new Set(found.filter((b) => b.tagName === "A" && /^https?:/.test(b.href) && b.href.split("#")[0] !== location.href.split("#")[0]).map((b) => b.href))];
     if (links.length === 1) return { url: links[0].replace(/^http:/, "https:") };
     if (links.length) { // a listing repeats its own Apply link, and related jobs have one each
@@ -663,6 +676,6 @@
   }
 
   // Each call from outside starts with a new look at the page's components.
-  const calls = { collect, openCombo, typeCombo, options, pickOption, closeCombo, fill, attach, values, busy, status, baseline, outcome, invalid, submit, next, way, texts, press, about, mark, reveal };
+  const calls = { collect, openCombo, typeCombo, options, pickOption, closeCombo, fill, attach, values, busy, status, baseline, outcome, invalid, submit, next, way, texts, press, about, mark, reveal, place };
   globalThis.DossierForm = Object.fromEntries(Object.entries(calls).map(([name, run]) => [name, (...args) => { inside = null; return run(...args); }]));
 })();
