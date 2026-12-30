@@ -65,7 +65,7 @@ def writing():
 def build(out=ROOT / "dist" / "dossier"):
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(ROOT / "skill", out, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    (out / "references" / "writing.md").write_text(writing(), encoding="utf-8", newline="\n")
+    (out / "references" / "writing.md").write_bytes(writing().encode())
     (out / "scripts" / "app").mkdir()
     for name in modules():
         shutil.copy(ROOT / "app" / f"{name}.py", out / "scripts" / "app")
