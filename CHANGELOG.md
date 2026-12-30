@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released yet
+
+- Open a job in your browser, and the extension offers to apply for you there. It sees the Apply button or the form, goes to the form in the same tab and fills it in while you watch: a pointer shows each field, and Stop ends it. The same card saves the job in one click.
+- Auto-apply, Settings has “When you open a job page”: offer to apply, start by itself, or off. Starting by itself works on Greenhouse, Lever, Ashby and Workable.
+- The first form you start from Dossier is filled in where you can see it, too.
+
 ## 0.3 beta, 29 December 2026
 
 - Dossier finds companies by itself. A database of careers pages updates itself on GitHub every day, your copy downloads it once a day and reads the pages that suit you, and it learns more from your own searches. The list of companies kept by hand is gone.

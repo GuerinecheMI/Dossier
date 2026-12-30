@@ -32,4 +32,4 @@ It is the Chrome or Edge on your computer, so that browser's own maker may recei
 
 ## The browser extension
 
-It reads and fills in pages on the supported application sites. It works on other sites only if you allow that in its popup. It talks to Dossier at `127.0.0.1:8765` with a pairing code, and to no server of ours. The full extension has the program inside, so it doesn't talk to `127.0.0.1` for that. It reads the job sites itself, without your cookies for them.
+It reads and fills in pages on the supported application sites. It works on other sites only if you allow that in its popup. On those sites it checks each page you open for a job with an Apply button or a form. What it finds goes only to Dossier on your computer, for the match, and is kept only when you press Apply for me or Save job, or when you let it start by itself. You can turn this off on the Auto-apply page. It talks to Dossier at `127.0.0.1:8765` with a pairing code, and to no server of ours. The full extension has the program inside, so it doesn't talk to `127.0.0.1` for that. It reads the job sites itself, without your cookies for them.

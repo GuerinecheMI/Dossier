@@ -492,6 +492,93 @@ test("own site: a listing that repeats its Apply link next to other jobs", async
   assert.strictEqual(item.reason, "check");
   assert.match(w.browser.atsTabs()[0].url(), /\/twice\/\d+\/apply$/);
 }, { others: true });
+// ---------- the card on a job's page, in the person's own tab ----------
+const visit = async (w, url) => { const page = await w.browser.context.newPage(); await page.goto(url); return page; };
+const everyJob = async (w) => (await w.api("GET", "/api/jobs?folder=all")).jobs;
+const items = async (w) => (await w.api("GET", "/api/apply")).items;
+test("job page: the card offers to apply, and the form is filled in there", async (w) => {
+  await w.api("PUT", "/api/apply/settings", { on: false, mode: "check" });
+  const page = await visit(w, URLS.greenhouse(901)), card = page.locator(".card");
+  await card.waitFor({ timeout: 15000 });
+  assert.match(await card.innerText(), /Match \d+ of 100/);
+  assert.strictEqual((await everyJob(w)).length, 0, "nothing is kept yet");
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "card.png") });
+  await page.evaluate(() => { globalThis.moves = 0; new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.shadowRoot?.querySelector(".ring")) globalThis.moves++; }).observe(document.documentElement, { childList: true }); });
+  await card.getByRole("button", { name: "Apply for me" }).click();
+  if (process.env.SHOTS) { await page.locator(".ring").waitFor({ state: "attached", timeout: 20000 }); await sleep(2500); await page.screenshot({ path: path.join(process.env.SHOTS, "pointer.png") }); }
+  await page.locator(".bar .say").waitFor({ timeout: 90000 });
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "ready.png") });
+  assert.strictEqual(await card.count(), 0, "the card made way for the bar");
+  assert.strictEqual(await page.evaluate(() => globalThis.moves), 1, "the pointer was there");
+  assert.strictEqual(await page.locator(".ring").count(), 0, "and is gone");
+  assert.strictEqual(await page.locator("#first_name").inputValue(), "Amina");
+  const [item] = await items(w);
+  assert.deepStrictEqual([item.state, item.reason, w.sent.length, w.browser.atsTabs().length], ["needs_you", "check", 0, 1]);
+});
+test("job page: Save job, and Not now stays away", async (w) => {
+  const page = await visit(w, URLS.ashby(902)), card = page.locator(".card");
+  await card.getByRole("button", { name: "Save job" }).click({ timeout: 15000 });
+  await card.getByText("Saved to your Shortlist.").waitFor({ timeout: 5000 });
+  assert.strictEqual((await everyJob(w)).length, 1);
+  await card.getByRole("button", { name: "Not now" }).click();
+  await page.reload();
+  await sleep(7000);
+  assert.strictEqual(await card.count(), 0);
+});
+test("job page: Stop leaves the form to the person", async (w) => {
+  await w.api("PUT", "/api/apply/settings", { on: false, mode: "check" });
+  const page = await visit(w, URLS.greenhouse(903)), card = page.locator(".card");
+  await card.getByRole("button", { name: "Apply for me" }).click({ timeout: 15000 });
+  await card.getByRole("button", { name: "Stop" }).click({ timeout: 20000 });
+  await page.locator(".bar .say", { hasText: "You stopped it" }).waitFor({ timeout: 20000 });
+  assert.strictEqual(w.sent.length, 0);
+});
+test("job page: sent from there when Dossier sends, and the tab stays", async (w) => {
+  await w.on();
+  const page = await visit(w, URLS.greenhouse(904)), card = page.locator(".card");
+  await card.getByRole("button", { name: "Apply for me" }).click({ timeout: 15000 });
+  await card.getByText("Answer them in Dossier").waitFor({ timeout: 90000 });
+  const [item] = await items(w);
+  await w.api("POST", `/api/apply/${item.job_id}/answers`, { answers: item.questions.map(reply) });
+  await page.reload();
+  await card.waitFor({ timeout: 15000 });
+  await w.browser.popup.evaluate(() => chrome.storage.session.get()); // the queue may be quicker than the person
+  const { item: done } = await w.through(item.job_id);
+  assert.strictEqual(done.state, "applied", JSON.stringify(done));
+  assert.strictEqual(w.sent.length, 1);
+  assert(!page.isClosed());
+});
+test("job page: starts by itself where that is on", async (w) => {
+  await w.api("PUT", "/api/apply/settings", { on: false, mode: "check", spot: "auto", min_score: 0 });
+  const page = await visit(w, URLS.lever(905)), card = page.locator(".card");
+  await card.getByText(/Starting in \d seconds/).waitFor({ timeout: 15000 });
+  await page.locator(".bar .say").waitFor({ timeout: 90000 });
+  assert.strictEqual(w.sent.length, 0);
+});
+test("job page: a careers site of its own, from its Apply button to the form", async (w) => {
+  await w.api("PUT", "/api/apply/settings", { on: false, mode: "check", spot: "auto", min_score: 0 });
+  const page = await visit(w, "https://careers.sample.test/popup/906?from=jobs"), card = page.locator(".card");
+  await card.waitFor({ timeout: 15000 });
+  assert.doesNotMatch(await card.innerText(), /Starting in/, "never by itself on an unknown site");
+  await card.getByRole("button", { name: "Apply for me" }).click();
+  await page.waitForURL(/\/apply$/, { timeout: 40000 });
+  await page.locator(".bar .say").waitFor({ timeout: 60000 });
+  assert.strictEqual(await page.locator("#a1").inputValue(), "Amina");
+  // On to another job in the same tab: the first one's form isn't filled in there, and the new job gets its own card.
+  await page.goto("https://careers.sample.test/twice/907?from=jobs");
+  await card.getByText("Network technician 907").waitFor({ timeout: 15000 });
+  assert.strictEqual(await page.locator(".bar").count(), 0, "the bar belongs to the other job");
+  await page.goto("https://careers.sample.test/popup/908");
+  await card.getByText("Network technician 908").waitFor({ timeout: 15000 });
+}, { others: true });
+test("job page: no card on other pages", async (w) => {
+  for (const url of ["https://careers.sample.test/none/908?from=jobs", "https://careers.sample.test/several/910?from=jobs", "https://jobs.lever.co/sample-co"]) {
+    const page = await visit(w, url);
+    await sleep(7000);
+    assert.strictEqual(await page.locator(".card").count(), 0, url);
+    await page.close();
+  }
+}, { others: true });
 if (!process.env.FULL) test("one-click pairing", async (w) => {
   const page = await w.browser.context.newPage();
   await w.browser.popup.evaluate(() => chrome.storage.local.remove("token"));

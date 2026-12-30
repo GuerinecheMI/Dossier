@@ -66,6 +66,8 @@ The app fills in forms without it. Use it if you want that to happen in your eve
 2. Press Load unpacked and choose the `extension` folder.
 3. In Dossier, open Settings and copy the pairing code. Paste it into the extension.
 
+**On the page of a job**, a card comes up by itself. “Apply for me” goes to the form in the same tab and fills it in while you watch: a pointer shows each field, and Stop ends it. You check the form and press submit, unless you turned on sending in the background. “Save job” keeps the job for later. It works on Greenhouse, Lever, Ashby and Workable, and on other sites once you press **Work on other job sites too** in the extension. LinkedIn, Indeed and similar sites are left out, because they forbid it. On the Auto-apply page, “When you open a job page” can also let it start by itself, or turn the card off. If no card comes up, press **Apply for me on this page** in the extension.
+
 **Fill this form** is for applying by hand. It fills empty fields only and never submits, ticks a consent box, fills a password or attaches a file. Questions it can't answer show up in Saved answers. Answer one once and it's filled in next time.
 
 **Save this job** adds the job you're looking at to your Shortlist. Use it on LinkedIn, Indeed or any other job page.

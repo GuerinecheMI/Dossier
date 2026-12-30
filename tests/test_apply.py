@@ -424,6 +424,58 @@ class Flow(Base):
         self.assertEqual((page["sent_today"], page["items"][0]["state"], page["resume"]), (1, "applied", {"kind": "uploaded", "name": "cv.pdf"}))
         self.assertEqual(self.next(), "empty")
 
+    def here(self, n=1, begin=False, **k):
+        job = gh(n)
+        return self.ext("here", {**{x: job[x] for x in ("title", "company", "url", "description")}, "at": job["url"], "begin": begin, **k})
+
+    def test_a_job_on_the_page_is_only_looked_at_until_the_person_starts(self):
+        self.settings(on=False, mode="check")
+        code, got = self.here()
+        self.assertEqual((code, got["show"], got["ready"], got["auto"], got["send"]), (200, True, True, False, False))
+        self.assertEqual(self.store.rows("SELECT * FROM jobs"), [])
+        code, got = self.here(begin=True, asked=True)  # auto-apply is off, and the person asked for this one
+        task = got["task"]
+        self.assertEqual((code, task["check"], task["other"], task["url"]), (200, True, False, gh(1)["url"]))
+        self.assertEqual(self.store.job(task["job_id"])["status"], "ready")
+        self.assertEqual(self.ext("assist", {"job_id": task["job_id"], "run": task["run"], "fields": [field("a", "First name")]})[1]["values"], {"a": "Test"})
+        self.assertEqual(self.here(2, begin=True)[0], 409)  # one form at a time
+
+    def test_a_job_on_the_page_that_was_sent_or_opened_before(self):
+        self.settings(on=True, mode="send")
+        task = self.here(begin=True)[1]["task"]
+        self.assertFalse(task["check"])
+        self.match(task, field("a", "First name"))
+        self.assertEqual(self.allow(task)[0], 200)
+        self.result(task)
+        got = self.here()[1]
+        self.assertEqual((got["show"], got["sent"]), (False, True))
+        self.assertEqual(self.here(begin=True, sure=True)[0], 409)
+        self.settings(on=False, mode="check")
+        task = self.here(2, begin=True)[1]["task"]
+        self.result(task, "needs_you", "check")
+        self.assertEqual((self.here(2)[1]["show"], self.here(2)[1]["maybe"]), (True, True))
+        self.assertEqual(self.here(2, begin=True)[0], 409)
+        self.assertIn("task", self.here(2, begin=True, sure=True)[1])
+
+    def test_starting_by_itself_is_kept_to_the_known_sites_and_good_matches(self):
+        self.settings(spot="auto", min_score=0)
+        self.assertTrue(self.here()[1]["auto"])
+        own = "https://careers.example.org/jobs/5"
+        got = self.here(url=own, at=own)[1]
+        self.assertEqual((got["show"], got["auto"]), (True, False))
+        self.settings(spot="auto", min_score=100)
+        self.assertFalse(self.here()[1]["auto"])
+        self.settings(spot="off")
+        self.assertEqual(self.here()[1], {"show": False, "spot": "off"})
+        self.assertTrue(self.here(asked=True)[1]["show"])
+        for bad in ("https://www.linkedin.com/jobs/view/1", "http://example.org/jobs/1", ""):
+            self.assertEqual(self.here(at=bad)[0], 400)
+
+    def test_a_job_on_the_page_waits_for_a_profile(self):
+        self.store.put("profile", clean_profile({}))
+        self.assertFalse(self.here()[1]["ready"])
+        self.assertEqual(self.here(begin=True)[0], 409)
+
     def test_wrong_run_and_wrong_token(self):
         self.ready()
         bad = {**self.filled(), "run": "nope"}
@@ -458,7 +510,7 @@ class Flow(Base):
 
     def test_off_by_default_and_kill_switch(self):
         self.store.put("settings", {})
-        self.assertEqual(self.ok("GET", "/api/apply")["settings"], {"on": False, "pick": False, "others": False, "min_score": 70, "daily": 10, "wait_days": 15, "mode": "check", "browser": "own"})
+        self.assertEqual(self.ok("GET", "/api/apply")["settings"], {"on": False, "pick": False, "others": False, "min_score": 70, "daily": 10, "wait_days": 15, "mode": "check", "browser": "own", "spot": "show"})
         jid = self.ready()
         self.assertEqual(self.next(), "off")
         self.settings(on=True)
@@ -480,10 +532,10 @@ class Flow(Base):
 
     def test_settings_are_limited_and_survive_the_settings_page(self):
         got = self.settings(on="yes", daily=500, min_score=-4)
-        self.assertEqual(got["settings"], {"on": False, "pick": False, "others": False, "min_score": 0, "daily": 50, "wait_days": 15, "mode": "send", "browser": "own"})
+        self.assertEqual(got["settings"], {"on": False, "pick": False, "others": False, "min_score": 0, "daily": 50, "wait_days": 15, "mode": "send", "browser": "own", "spot": "show"})
         self.settings(on=True, daily=3)
         self.ok("PUT", "/api/settings", {"auto": False})
-        self.assertEqual(self.ok("GET", "/api/apply")["settings"], {"on": True, "pick": False, "others": False, "min_score": 70, "daily": 3, "wait_days": 15, "mode": "send", "browser": "own"})
+        self.assertEqual(self.ok("GET", "/api/apply")["settings"], {"on": True, "pick": False, "others": False, "min_score": 70, "daily": 3, "wait_days": 15, "mode": "send", "browser": "own", "spot": "show"})
 
     def test_daily_limit_by_local_day(self):
         jid, other = self.ready(1), self.ready(2)

@@ -126,7 +126,7 @@ class OwnBrowser(unittest.TestCase):
     def test_one_browser_looks_for_work(self):
         self.job()
         self.set()
-        self.assertEqual(self.next(False), {"task": None, "why": "elsewhere"})
+        self.assertEqual(self.next(False), {"task": None, "why": "elsewhere", "spot": "show"})
         self.assertIsNotNone(self.next(True)["task"])
         self.job(2)
         self.store.run("DELETE FROM applications")

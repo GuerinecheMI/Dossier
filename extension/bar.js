@@ -27,6 +27,8 @@ globalThis.DossierBar ||= (() => {
     bar.append(next);
     if (!s.sent && s.open.length + s.guess.length) bar.append(el("div", "list", ...[["open", s.open], ["guess", s.guess]].flatMap(([cls, list]) => list.slice(0, 12).map((f) => button(f.label.slice(0, 80) || "A field without a name", cls, () => ask("reveal", f.id))))));
     root.replaceChildren(css, bar);
+    globalThis.DossierSpot?.draw(null); // the card of spot.js would lie on top of it
+    globalThis.DossierPointer?.();
     if (!host.isConnected) document.documentElement.append(host);
     document.documentElement.style.scrollPaddingBottom = "140px";
     document.documentElement.style.paddingBottom = `${host.offsetHeight || 140}px`; // so that the end of the page can be scrolled clear of the bar

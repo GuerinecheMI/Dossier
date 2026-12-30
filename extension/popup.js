@@ -50,6 +50,15 @@ on("fill", async () => {
   const n = await run(fillFields, [values]);
   say(`Filled ${n} of ${fields.length}. ` + (unknown.length ? `${unknown.length} new question${unknown.length > 1 ? "s" : ""} waiting in Saved answers. ` : "") + "Attach your CV, check every field, then submit it yourself.");
 });
+// The whole way, from the job on this page to its filled-in form: background.js does it, in the same tab. A site that isn't
+// one of the four needs the browser's permission first.
+on("here", async () => {
+  const at = await tab(), site = at?.url && /^https:/.test(at.url) ? new URL(at.url).origin + "/*" : "";
+  if (!site) return say("Open the page of a job first");
+  if (!(await chrome.permissions.contains({ origins: [site] })) && !(await chrome.permissions.request(EVERYWHERE))) return say("Dossier can't work on this site without that permission");
+  const wrong = await chrome.runtime.sendMessage({ type: "here", tabId: at.id });
+  if (wrong) say(wrong); else window.close();
+});
 on("applied", async () => { if (!$("job").value) return say("Choose the job first"); await call("POST", "applied", { job_id: Number($("job").value) }); await load(); say("Marked as applied"); });
 on("save", async () => { const r = await call("POST", "save", await run(readJob)); say(r.new ? "Saved to your Shortlist" : "You already have this job"); });
 // On GitHub the page says who is signed in, so nothing needs typing. Somebody else's page only fills in the name.
