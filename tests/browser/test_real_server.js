@@ -502,7 +502,7 @@ test("job page: the card offers to apply, and the form is filled in there", asyn
   await w.api("PUT", "/api/apply/settings", { on: false, mode: "check" });
   const page = await visit(w, URLS.greenhouse(901)), card = page.locator(".card");
   await card.waitFor({ timeout: 15000 });
-  assert.match(await card.innerText(), /Match \d+ of 100/);
+  assert.match(await card.innerText(), /Application form found\. Match \d+ of 100/);
   assert.strictEqual((await everyJob(w)).length, 0, "nothing is kept yet");
   if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "card.png") });
   await page.evaluate(() => { globalThis.moves = 0; new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.shadowRoot?.querySelector(".ring")) globalThis.moves++; }).observe(document.documentElement, { childList: true }); });

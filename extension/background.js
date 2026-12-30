@@ -979,7 +979,7 @@ async function spot(tabId) {
     if (looks.get(tabId) !== turn || (await chrome.tabs.get(tabId)).url !== url) return;
     if (!got.show) return keepSpot(tabId, null);
     await keepSpot(tabId, { post, maybe: got.maybe, auto: got.auto });
-    return showCard(tabId, { offer: true, title: post.title.slice(0, 160), company: post.company.slice(0, 80), ...got });
+    return showCard(tabId, { offer: true, title: post.title.slice(0, 160), company: post.company.slice(0, 80), form: post.form, ...got });
   }
 }
 chrome.tabs.onUpdated.addListener((tabId, change) => {
@@ -1044,7 +1044,7 @@ async function onAsk(tabId) {
   if (!got.ready) return "Finish your profile in Dossier first";
   if (got.maybe) { // asked again on the page, where it is said why
     await keepSpot(tabId, { post, maybe: true });
-    await showCard(tabId, { offer: true, title: post.title.slice(0, 160), company: post.company.slice(0, 80), ...got, auto: false });
+    await showCard(tabId, { offer: true, title: post.title.slice(0, 160), company: post.company.slice(0, 80), form: post.form, ...got, auto: false });
     return "";
   }
   begin(tabId, "person", { post });

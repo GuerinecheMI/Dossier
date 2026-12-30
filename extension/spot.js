@@ -22,7 +22,7 @@ globalThis.DossierSpot ||= (() => {
     }
     const post = readJob();
     post.company ||= document.title.match(/^Job Application for .+ at (.+)$/)?.[1].trim() || ""; // Greenhouse names it nowhere else
-    return post.title ? { ...post, at: location.href } : null;
+    return post.title ? { ...post, at: location.href, form: !!form } : null;
   }
 
   // ---------- the card ----------
@@ -54,11 +54,11 @@ globalThis.DossierSpot ||= (() => {
     else if (!s.ready) { say.textContent = "Dossier can apply here for you, once your profile is finished."; acts.append(button("Finish my profile", "key", () => ask("open")), away); }
     else {
       const how = s.send ? "Dossier fills in the form and sends it." : "Dossier fills in the form. You check it and press submit.";
-      say.textContent = `${s.maybe ? "You had a form for this job open before, so you may have applied already." : `Match ${s.score} of 100.`} ${how}`;
+      say.textContent = `${s.maybe ? "You had a form for this job open before, so you may have applied already." : `${s.form ? "Application form" : "Apply button"} found. Match ${s.score} of 100.`} ${how}`;
       acts.append(button(s.maybe ? "Apply anyway" : "Apply for me", "key", () => ask("apply")), button("Save job", "", async () => { say.textContent = (await ask("save")) || "It couldn't be saved. Is Dossier running?"; }), away);
       if (s.auto) { // counts only while the person has the page in front of them
         let left = 5;
-        const tell = () => { say.textContent = `Match ${s.score} of 100. Starting in ${left} seconds. ${how}`; };
+        const tell = () => { say.textContent = `${s.form ? "Application form" : "Apply button"} found. Match ${s.score} of 100. Starting in ${left} seconds. ${how}`; };
         tell();
         timer = setInterval(() => { if (document.visibilityState !== "visible") return; left -= 1; if (left > 0) return tell(); clearInterval(timer); ask("auto"); }, 1000);
       }
