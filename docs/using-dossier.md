@@ -24,6 +24,10 @@ To see Dossier the way a new user does, open Settings and press **Open a practic
 4. **Shortlist:** the letter is already written. Read it in the Letter tab, edit it, then press Approve.
 5. **Ready to send:** with auto-apply on, it's sent for you. Otherwise open the job page, fill in the form, attach your CV, check it and submit.
 6. Press **Mark as applied** to track it.
+7. **Replies**, on the Applications page: connect your mailbox and employers' answers are listed there. It needs an app password from your email provider. Outlook and Hotmail don't allow it. See [replies](replies.md).
+8. **Interview:** the last tab of a job has likely questions, what you can say, and room for your notes.
+
+The Resume tab has a score and suggestions. **Use it** changes the resume for this job only, **Keep mine** turns the suggestion down.
 
 To get a PDF, open the CV or letter, press Ctrl+P and choose Save as PDF.
 
@@ -76,6 +80,7 @@ The app fills in forms without it. Use it if you want that to happen in your eve
 - Moving from a copy you started from its folder to the installed one: save a backup in Settings first, then restore it in the new one.
 - The server only answers this computer, and other websites are refused.
 - The only things sent out are requests to the job sites and to companies' public pages, a daily download of the company database from GitHub, your GitHub name to GitHub when you ask for your GitHub profile, and your applications when auto-apply is on. Himalayas gets your search words and country, and 4 day week gets your country. The others get no details about you.
+- If you connect a mailbox, Dossier also signs in to your email provider to read your inbox. See [replies](replies.md).
 - The file isn't encrypted. Use BitLocker or a similar tool if other people use this computer.
 - Settings has backup, restore and delete everything.
 

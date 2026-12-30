@@ -1,5 +1,12 @@
 # Changelog
 
+## Not released yet
+
+- The Resume tab scores the resume for the job, says what each part of the score looked at, and suggests better wording. Every suggestion shows the line before and after, and nothing changes until you press Use it. “Tailor with AI” now makes suggestions too, where it used to change the lines at once.
+- Replies: connect your mailbox, and answers to the applications you sent are listed in one place, with what they say: an interview, a no, a test, an offer. Dossier only reads, keeps nothing else, and moves a job only when you press the button. Not for Outlook and Hotmail, which don't allow it, and not in the full extension.
+- Jobs show their pay by the hour, and remote jobs show how many hours of your day you share with the team.
+- An Interview tab for each job: likely questions with what you can say from your own profile, room for your notes, and questions to ask them. It works without AI, and an AI can add questions about that very job.
+
 ## 0.3 beta, 29 December 2026
 
 - Dossier finds companies by itself. A database of careers pages updates itself on GitHub every day, your copy downloads it once a day and reads the pages that suit you, and it learns more from your own searches. The list of companies kept by hand is gone.

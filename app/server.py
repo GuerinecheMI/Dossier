@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import ai, apply, applyqueue, companies, core, desk, docx, facts, finder, launch, newcomer, pdf, resume, skills, sources, trail
+from . import ai, apply, applyqueue, companies, core, desk, docx, facts, finder, launch, newcomer, pdf, polish, prep, replies, resume, skills, sources, terms, trail
 from .db import FOLDERS, SENT, now
 
 try:
@@ -161,7 +161,7 @@ class App:
         job["missing"] = [m["skill"] for m in job["match"]["missing"]]
         job["claims"] = core.unsupported_claims(job["letter"], profile, job)
         job["history"] = self.store.rows("SELECT at, what FROM history WHERE job_id=? ORDER BY id DESC", (job["id"],))
-        job["logo"] = self.store.logo(job["company"])
+        job["logo"], job["terms"] = self.store.logo(job["company"]), terms.read(job)
         away = job["form"] and apply.other_url({"url": job["form"]})
         job["form"] = apply.apply_url(job, applyqueue._boards(self)) or away or ""
         job.pop("key"), job.pop("twin"), job.pop("location_full")
@@ -214,6 +214,8 @@ class App:
                         self.look_for_forms()
                 except Exception as e:
                     print("Looking for application forms failed:", e)
+                if replies.due(self):  # an error there is kept for the Replies page
+                    replies.look(self)
                 time.sleep(600)
         threading.Thread(target=loop, daemon=True).start()
 
@@ -327,6 +329,12 @@ class App:
                                    (job["id"], json.dumps(choices, ensure_ascii=False), json.dumps(made, ensure_ascii=False)))
             return {**made, "choices": choices, "approved": fixed}
 
+    def resume_view(self, job_id):
+        """The resume with its score and the suggestions that wait for an answer."""
+        with self.store.lock:
+            job, made = self.need(job_id), self.resume(job_id)
+            return {**made, "status": job["status"], **polish.view(self, job, made)}
+
     def resume_file(self, job_id, kind="pdf"):
         """(file name, type, bytes). Falls back to Word when the PDF fonts can't show every letter of a name or word."""
         if kind not in RESUME_KINDS:
@@ -378,14 +386,14 @@ class App:
             return ai.save_key(self, body)
         if path.startswith("/api/ai/"):
             return ai.api(self, method, path.removeprefix("/api/ai/"), body)
-        for part in (desk, launch, newcomer):
+        for part in (desk, launch, newcomer, replies):
             found = part.api(self, method, path, body)
             if found is not None:
                 return found
         if (method, path) == ("GET", "/api/state"):
             return {"counts": s.counts(), "fetching": self.fetching, "rescoring": self.rescoring is not None, "has_profile": bool(self.profile["full_name"]),
                     "open_questions": s.rows("SELECT COUNT(*) n FROM answers WHERE answer=''")[0]["n"], "ai": bool(ai.chosen(self)) or bool(self.settings["ai"]["builtin"]), "writes": ai.chosen(self),
-                    "apply": applyqueue.summary(self), "practice": self.practice}
+                    "apply": applyqueue.summary(self), "practice": self.practice, "replies": replies.unread(s)}
         if (method, path) == ("GET", "/api/jobs"):
             folder = query.get("folder", "inbox")
             if folder not in FOLDERS + ("closed", "all"):
@@ -465,7 +473,14 @@ class App:
         if action == "resume" and method in ("GET", "PUT"):
             if method == "PUT":
                 self.save_choices(job_id, body)
-            return {**self.resume(job_id), "status": self.need(job_id)["status"]}
+            return self.resume_view(job_id)
+        if action == "offers" and method == "POST":
+            polish.answer(self, job_id, body)
+            return self.resume_view(job_id)
+        if action == "prep" and method in ("GET", "PUT"):
+            if method == "PUT":
+                prep.save_note(self, job, body)
+            return prep.view(self, job)
         if method == "GET" and not action:
             pass
         elif method == "POST" and action == "draft":

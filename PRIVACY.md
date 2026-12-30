@@ -6,6 +6,7 @@ Dossier runs on your computer. The project has no server, no accounts and no ana
 
 - **Your profile, resumes, jobs, letters and answers:** in the file `data/dossier.db`, inside the Dossier folder. It isn't encrypted, so use disk encryption if other people use your computer. With the full extension, it's in the extension's own storage in your browser profile, and removing the extension deletes it.
 - **API keys and the relay's access code:** in the same place. They are never shown again, never written to a log and never part of a backup.
+- **Your mailbox, if you connect one:** the address and the app password, in the same place and under the same rules as API keys. Of your emails, Dossier keeps only those that answer an application you sent: sender, subject, date and text. These are part of a backup. “Stop reading my mailbox” forgets the address and the app password.
 - **Dossier's own browser window:** cookies, sign-ins and history of the job sites opened there, in `data/browser`. It's apart from your everyday browser, and “Delete everything” removes it.
 - **A downloaded model:** in the storage of Dossier's own window or of the extension. Removing it in Settings, or removing the extension, deletes it.
 - **Companies it learned from your searches:** their names and careers pages, on your computer with the rest of your data. They are never sent to the shared company database.
@@ -22,6 +23,7 @@ Settings has a backup, and a button that deletes everything.
 | Your GitHub name | GitHub | When you import from GitHub |
 | Your application: name, contact details, resume, letter and answers | The employer's application form | When you submit it, or when auto-apply does after you turned it on |
 | The job post, the question and your profile without name, email, phone and links | The AI company, or your own Cloudflare account | Only if you chose an online AI |
+| Your address, your app password and requests to read your inbox, over an encrypted connection | Your own email provider | Only if you connect a mailbox: every half hour, and when you press Look now |
 | A request for the model file | Hugging Face | Only when you press Download |
 
 AI that runs on your computer (Chrome's, the downloaded model, Ollama) sends nothing out.

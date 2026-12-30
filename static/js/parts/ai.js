@@ -32,7 +32,7 @@ AI.model = async (what, more = {}) => {
   return got.value;
 };
 
-/* Writes a letter or tailors a resume. Resolves to what changed, or null when there is no AI yet and the person was told. */
+/* Writes a letter, suggests wording for a resume, or thinks of interview questions. Resolves to what changed, or null when there is no AI yet and the person was told. */
 export async function write(kind, id) {
   const builtin = await AI.ready();
   const { ai } = await get("/api/settings");

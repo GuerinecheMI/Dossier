@@ -48,6 +48,9 @@ An AI that happens to be available is never used unless it was picked.
   - “I haven't used Angular yet” is no claim. “You need Angular” still counts as one, because the next words are often “and I know it”.
   - Employers and products that only the post names can't be claimed: “I worked at”, “I use”.
 - A resume line may only use what its own entry says, and may not lose a number.
+- When the person asks for a resume (`cv`), what comes back waits as suggestions (`polish.put`), and nothing changes until they accept it. Before auto-apply sends
+  a job it chose by itself, the lines are used directly, because nobody is there to ask.
+- Interview questions (`prep`, in `app/prep.py`) go through the same check: a note that claims something the profile doesn't show is dropped.
 - Never drafted: salary, permits and visas, dates, consent, demographic and private questions (`may_draft`).
 - An answer to a list of choices is only ever a suggestion.
 - The AI's word is never enough to press a button that sends, signs in, pays or agrees (`HANDS_OFF`).
@@ -58,7 +61,7 @@ An AI that happens to be available is never used unless it was picked.
 A task is `{id, kind, by}`, and with `by: "builtin"` also `{with, system, prompt, schema}`, where `with` is `"chrome"` or `"model"`. `DossierAI.run(task, post)` in
 `extension/ai/engine.js` does one to the end, both in the extension and in the app's page.
 
-- `POST /api/ai/start` `{kind: "letter" | "cv" | "test", job_id, builtin}` -> task. `builtin` lists the AIs this browser has ready, such as `["model"]`.
+- `POST /api/ai/start` `{kind: "letter" | "cv" | "prep" | "test", job_id, builtin}` -> task. `builtin` lists the AIs this browser has ready, such as `["model"]`.
 - `POST /api/ai/run` `{id}`: Dossier asks the company, the relay or Ollama. `{"pending": true}` means ask again.
 - `POST /api/ai/text` `{id, text}`: the reply of the AI in the browser.
 - Both answer `{"result"}`, or `{"task"}` for the second try. The extension uses the same three under `/api/ext/ai/`.

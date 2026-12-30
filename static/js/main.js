@@ -21,10 +21,11 @@ add("search", () => import("./screens/search.js"));
 add("settings", () => import("./screens/settings.js"));
 add("welcome", () => import("./screens/welcome.js"));
 add("practice", () => import("./screens/practice.js"));
+add("replies", () => import("./screens/replies.js"));
 add("connect", () => import("./screens/connect.js"));
 
 const PAGES = [["today", "Today", "today"], ["jobs", "Jobs", "jobs"], ["applications", "Applications", "folder"], ["auto", "Auto-apply", "bolt"], ["profile", "Profile", "person"]];
-const INSIDE = { job: "applications", answers: "profile", import: "profile", search: "jobs" };
+const INSIDE = { job: "applications", replies: "applications", answers: "profile", import: "profile", search: "jobs" };
 
 /* ---------- the bar ---------- */
 const nav = h("nav", { class: "nav", "aria-label": "Pages" });
@@ -48,7 +49,7 @@ export function setTheme(v) {
 function drawNav() {
   const c = state.counts, place = INSIDE[here()] || here();
   const n = { jobs: c.inbox, applications: (c.shortlist || 0) + (c.ready || 0) + (c.applied || 0) + (c.interview || 0) + (c.offer || 0) };
-  const call = { auto: state.apply?.waiting, profile: state.open_questions };
+  const call = { auto: state.apply?.waiting, profile: state.open_questions, applications: state.replies };
   swap(nav, PAGES.map(([key, name, pic]) => h("a", { href: "#/" + key, "aria-current": place === key ? "page" : null }, icon(pic, 21), h("span", {}, name),
     n[key] > 0 && h("span", { class: "n" }, num(n[key])), call[key] > 0 && h("span", { class: "badge", title: `${count(call[key], "thing")} waiting for you` }, call[key]))));
 }
@@ -83,6 +84,7 @@ export async function findJobs() { await post("/api/fetch"); await poll(); }
 const commands = () => [
   ...PAGES.map(([key, name, pic]) => ({ label: name, icon: pic, group: "Go to", onclick: () => go(key) })),
   { label: "Saved answers", icon: "chat", group: "Go to", onclick: () => go("answers") },
+  { label: "Replies from employers", icon: "letter", group: "Go to", onclick: () => go("replies") },
   { label: "Where to look", icon: "globe", group: "Go to", onclick: () => go("search") },
   { label: "Settings", icon: "sliders", group: "Go to", onclick: () => go("settings") },
   { label: "Find new jobs", icon: "refresh", group: "Do", onclick: guard(findJobs) },
@@ -94,7 +96,7 @@ const dark = () => (document.documentElement.dataset.theme || (matchMedia("(pref
 function shortcuts() {
   const list = [["Anywhere", [["Ctrl K", "Search or jump to"], ["G then T, J, A or P", "Today, Jobs, Applications, Profile"], ["Z", "Undo the last move"], ["?", "This list"]]],
     ["In Jobs", [["Up, Down", "Previous and next job"], ["A", "Shortlist"], ["S", "Skip"], ["X", "Select several"], ["O", "Open the job page"], ["/", "Filter the list"]]],
-    ["In an application", [["1 to 4", "Post, letter, resume, notes"], ["Ctrl Enter", "Approve"]]]];
+    ["In an application", [["1 to 5", "Post, letter, resume, notes, interview"], ["Ctrl Enter", "Approve"]]]];
   dialog("Keyboard shortcuts", h("div", { class: "keys" }, list.map(([name, rows]) => h("section", {}, h("h3", {}, name), h("dl", {}, rows.map(([k, v]) => h("div", {}, h("dt", {}, h("kbd", {}, k)), h("dd", {}, v))))))));
 }
 let g = 0;

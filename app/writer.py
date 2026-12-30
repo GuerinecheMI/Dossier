@@ -265,9 +265,9 @@ def read_letter(text, job, profile, draft):
 
 # ---------- the CV ----------
 
-def cv_lines(made, profile):
+def cv_lines(made, profile, short=False):
     """The lines of a tailored resume that may be reworded: [{"text", "kind", "about", "source"}]. source is all the
-    line may draw on: its own entry, so that nothing moves from one employer to another."""
+    line may draw on: its own entry, so that nothing moves from one employer to another. short: every line, however short or many."""
     out, names = [], {"Projects": ("projects", "name"), "Experience": ("experience", "title")}
     for section in made["doc"]["sections"]:
         if section["title"] not in names:
@@ -278,8 +278,8 @@ def cv_lines(made, profile):
             texts = [entry["text"]] if entry["text"] else entry["bullets"]
             row = next((r for r in rows if all(t in _plain(r) for t in texts)), None)
             if row:
-                out += [{"text": t, "kind": "line", "about": entry["title"], "source": _plain(row)} for t in texts if len(t.split()) >= 4]
-    return out[:30]
+                out += [{"text": t, "kind": "line", "about": entry["title"], "source": _plain(row)} for t in texts if short or len(t.split()) >= 4]
+    return out if short else out[:30]
 
 
 def _plain(row):

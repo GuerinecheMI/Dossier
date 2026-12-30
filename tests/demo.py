@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app import applyqueue, reader, sources  # noqa: E402
+from app import applyqueue, polish, reader, replies, sources  # noqa: E402
 from app.db import Store, now  # noqa: E402
 from app.server import App, clean_profile, clean_settings, make_server  # noqa: E402
 try:
@@ -677,6 +677,8 @@ def fill(store):
             step(last, lambda: store.log(job_id, "Follow-up sent"))
     for question, answer, options in ANSWERS + [(q["question"], "", q["options"]) for q in QUESTIONS]:
         store.run("INSERT INTO answers (question,answer,options) VALUES (?,?,?)", (question, answer, json.dumps(options)))
+    polish.put(app, next(n for n, j in enumerate(JOBS, 1) if j["go"] and j["go"][0] == "shortlist" and "Telecom Engineer" in j["title"]), REWORDED)
+    add_mail(store)
     add_logos(store)
     store.con.execute("PRAGMA synchronous=FULL")
 
@@ -703,6 +705,38 @@ def auto_apply(app, job_id, state, age, step):
         step(age - 0.05, lambda: app.save_letter(app.need(job_id), letter, "Letter edited"))
     changes["updated_at"] = ago(max(0.01, age - 0.02))
     store.run(f"UPDATE applications SET {', '.join(k + '=?' for k in changes)} WHERE job_id=?", (*changes.values(), job_id))
+
+
+# What an AI proposed for one resume, in the shape writer.read_cv returns.
+REWORDED = {"headline": "Telecom engineering student, IP networks and radio links", "summary": "", "rewrite": {
+    "Wrote a Python script that saves switch configurations every night": "Automated the nightly backup of switch configurations with a Python script",
+    "Helped students and teachers with accounts, printers and Wi-Fi, about 15 requests a week": "Solved about 15 requests a week from students and teachers about accounts, printers and Wi-Fi"}}
+
+# Emails that answer applications: company, days ago, address, subject, text. They are sorted by the app's own rules.
+MAIL = [
+    ("Tamzirel Telecom", 3.2, "Tamzirel Telecom Hiring <jobs.tamzirel@example.com>", "Your interview for NOC Technician",
+     "Hi Lina,\n\nThank you for your application. We enjoyed reading about your lab network monitor and would like to invite you to an interview with the shift lead. It takes 45 minutes, on video.\n\n"
+     "Please pick a time here: https://example.com/tamzirel/times\n\nBest regards,\nThe Tamzirel hiring team"),
+    ("Ostrellic Robotics", 0.2, "Mara Ostrel <mara.ostrellic@example.com>", "Robotics Software Intern: a short call?",
+     "Hi Lina,\n\nThanks for applying. I read your letter and I'd like to schedule a call with you this week, about 30 minutes. When are you free?\n\nMara, Ostrellic Robotics"),
+    ("Kestrivane", 1.1, "Kestrivane <jobs.kestrivane@example.com>", "Your application for IoT Integration Engineer",
+     "Hello Lina,\n\nThe next step is a take-home test. It takes about two hours, and you have until Sunday. Please send your answer as a link to a repository.\n\nKestrivane"),
+    ("Mirebrooken IT", 1.6, "Mirebrooken IT <careers.mirebrooken@example.com>", "Update on your application",
+     "Hi Lina,\n\nThank you for your interest in the Help Desk Technician role. Unfortunately, we have decided to move forward with other candidates.\n\nWe wish you all the best,\nMirebrooken IT"),
+    ("Wexmooren Logistics", 12.8, "Wexmooren Logistics <jobs.wexmooren@example.com>", "We received your application",
+     "Hi Lina,\n\nThank you for applying to Wexmooren Logistics. We have received your application and will review it in the next two weeks."),
+]
+
+
+def add_mail(store):
+    """What replies.py would have found, had this person connected a mailbox. Nothing is ever read here."""
+    jobs = store.rows("SELECT id, title, company, applied_at FROM jobs WHERE applied_at IS NOT NULL")
+    for n, (company, days, sender, subject, text) in enumerate(MAIL):
+        head = replies.read_head(f"From: {sender}\nSubject: {subject}\nMessage-ID: <{n}@example.com>\n".encode())
+        head["at"] = ago(days)
+        replies.keep(store, replies.about(head, [j for j in jobs if j["company"] == company], text)["id"], head, text)
+    store.run("UPDATE replies SET seen=1 WHERE at<?", (ago(3),))
+    store.put(replies.MAILBOX, {"host": "imap.example.com", "port": 993, "user": "lina@example.com", "password": "invented", "at": ago(0.01), "error": "", "stopped": True})
 
 
 # ---------- the server ----------

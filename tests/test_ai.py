@@ -335,13 +335,20 @@ class Writing(WithServer):
         self.assertIn("LINES", task["prompt"])
         out = self.do(task, [reply(headline="Network engineer", summary="", lines=[])])
         self.assertEqual(out, {"changed": 1, "kept": 0})
-        self.assertEqual(self.ok("GET", f"/api/jobs/{self.jid}/resume")["doc"]["headline"], "Network engineer")
+        was = self.ok("GET", f"/api/jobs/{self.jid}/resume")
+        self.assertEqual(was["doc"]["headline"], "Network and embedded engineer")  # it waits for a yes
+        offer = next(x for x in was["offers"] if x["kind"] == "headline")
+        self.assertEqual((offer["before"], offer["after"], offer["by"]), ("Network and embedded engineer", "Network engineer", "ai"))
+        self.assertEqual(self.ok("POST", f"/api/jobs/{self.jid}/offers", {"accept": [offer["id"]]})["doc"]["headline"], "Network engineer")
 
     def test_the_persons_own_choices_stay(self):
         self.ai(builtin="chrome")
         self.ok("PUT", f"/api/jobs/{self.jid}/resume", {"hide": ["project:Door sensor"]})
         self.do(self.ok("POST", "/api/ai/start", {"kind": "cv", "job_id": self.jid, "builtin": ["chrome"]}), [reply(headline="Network engineer", summary="", lines=[])])
-        self.assertEqual(self.ok("GET", f"/api/jobs/{self.jid}/resume")["choices"], {"hide": ["project:Door sensor"], "headline": "Network engineer"})
+        made = self.ok("GET", f"/api/jobs/{self.jid}/resume")
+        self.assertEqual(made["choices"], {"hide": ["project:Door sensor"]})
+        made = self.ok("POST", f"/api/jobs/{self.jid}/offers", {"accept": [x["id"] for x in made["offers"] if x["by"] == "ai"]})
+        self.assertEqual(made["choices"], {"hide": ["project:Door sensor"], "headline": "Network engineer"})
 
 
 class Applying(WithServer):

@@ -26,9 +26,12 @@ There is no account and no subscription. Your profile, resumes and applications 
 ## What it does
 
 - **Finds jobs.** It searches about 20 job sites and the careers pages of companies that hire remotely. It finds those companies by itself, and you can add your own.
-- **Explains every score.** Each job gets 0 to 100 points, with the reasons listed next to it.
+- **Explains every score.** Each job gets 0 to 100 points, with the reasons listed next to it. Pay is shown by the hour, and remote jobs show the working hours you share.
 - **Tailors your resume.** A PDF or Word resume and a letter for each job, made only from what your profile says.
 - **Fills in forms.** It opens its own browser tabs and fills in Greenhouse, Lever, Ashby and Workable forms, and many forms on other sites if you allow it. If you prefer your own browser, use the extension.
+- **Scores the resume too.** It says what is weak for this job and shows each better wording before and after, for you to accept or turn down.
+- **Collects the replies.** If you connect your mailbox, employers' answers are listed next to your applications. It only reads.
+- **Helps with the interview.** Likely questions, what you can say from your own work, and what to ask them.
 - **Asks when it doesn't know.** A question it can't answer goes to you. Answer it once and it's used again.
 - **Starts from what you have.** Your profile comes from your GitHub page, LinkedIn's own PDF or an old resume.
 - **Works without AI.** AI is optional, and you choose which one.
@@ -127,7 +130,7 @@ No AI ever gets your name, email, phone or links. What it writes is checked agai
 
 - The program listens only on your own computer, and other websites are refused. The full extension doesn't listen at all.
 - There are no analytics, and no scripts or fonts are loaded from outside.
-- What leaves your computer: requests to job sites and companies' public pages, a daily download of the [company database](docs/companies.md) from GitHub, your GitHub name if you import from GitHub, the applications you send, and what the AI you chose needs.
+- What leaves your computer: requests to job sites and companies' public pages, a daily download of the [company database](docs/companies.md) from GitHub, your GitHub name if you import from GitHub, the applications you send, what the AI you chose needs, and requests to your email provider if you connect a mailbox.
 
 The full list is in [PRIVACY.md](PRIVACY.md).
 
@@ -145,6 +148,7 @@ Contributions are welcome, and small ones count: a careers page that isn't read,
 | [Finding forms](docs/finding-forms.md) | From a listing to its form, and how that is measured |
 | [AI](docs/ai.md) | The choices, the guidelines and the checks |
 | [Resumes](docs/resumes.md) | Resumes and job matching |
+| [Replies](docs/replies.md) | Reading employers' answers from the person's own mailbox |
 | [Interface](docs/interface.md) | Screens, routes and the look |
 
 ## License

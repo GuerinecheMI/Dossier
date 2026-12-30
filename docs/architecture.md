@@ -35,6 +35,10 @@ flowchart LR
 | `app/reader.py` | Reads addresses politely: one request at a time for each site, half a second apart |
 | `app/skills.py` | The skills list, and reading what a post asks for |
 | `app/resume.py`, `app/pdf.py`, `app/docx.py` | A resume for each job. See [resumes.md](resumes.md) |
+| `app/polish.py` | The score of a resume, and suggestions to accept or decline. See [resumes.md](resumes.md) |
+| `app/terms.py` | Pay and working hours, read from a post |
+| `app/prep.py` | Interview questions, with what the profile can answer |
+| `app/replies.py` | Employers' answers from the person's mailbox. See [replies.md](replies.md) |
 | `app/apply.py`, `app/facts.py` | Which answer goes into which field. Plain functions |
 | `app/applyqueue.py` | The auto-apply queue, its limits and its off switch. See [auto-apply.md](auto-apply.md) |
 | `app/browser.py` | The app's own browser window. See [own-browser.md](own-browser.md) |
