@@ -96,7 +96,8 @@ function readLinkedIn() {
     // With no permanent address, the text itself tells posts apart.
     let hash = 0;
     for (const c of all.slice(0, 600)) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
-    const named = /hiring(?: for)?(?: an?| our next)? ([^.!?:\n,(|]{4,70})/i.exec(hit);
+    // The job's own name out of the sentence, without what follows about it.
+    const named = /(?:hiring(?: for)?|looking for|cherchons|recrutons)(?: an?| our next| une?)? ([^.!?:\n,(|]{4,70}?)(?= who | to | with | that | qui | pour |[.!?:\n,(|]|$)/i.exec(hit);
     // Who is hiring: the company that posted, else the one named in the line or in the author's headline.
     const headline = who ? lines(el).find((l) => / (at|chez|@) /i.test(l) && l !== hit) || "" : "";
     const employer = firm ? lines(firm)[0] : (/\b(?:at|chez)\s+([A-Z][\w&.' -]{1,40}?)\s+is hiring/.exec(hit) || / (?:at|chez|@) ([^|•·,\n(]{2,40})/i.exec(headline) || [])[1] || "";

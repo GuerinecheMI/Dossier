@@ -97,7 +97,7 @@ async function until(check, limit, what) {
     await sleep(3500);
     const listed = await panel.locator("#seen li").allInnerTexts();
     assert.strictEqual(listed.length, 3, listed.join(" | "));
-    assert(listed.some((t) => t.includes("Network Technician") && t.includes("Northwind")), "said in ordinary words");
+    assert(listed.some((t) => t.endsWith("Network Technician, Northwind Telecom") && !t.includes("team")), "said in ordinary words: " + listed.join(" | "));
     assert(!listed.join().includes("Job Seeker"), "somebody looking for work is not an opening");
     await panel.locator("#spotted", { hasText: "Job opening in your feed" }).waitFor();
     await shot("spotted");
