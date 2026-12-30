@@ -1,10 +1,13 @@
 """The LinkedIn companion: rates the job the person is looking at, and drafts a message to the people hiring for it.
 
-The extension reads what is on the person's screen and sends it here (extension/linkedin.js). Nothing here opens LinkedIn, and nothing is ever
-sent to anybody: a draft goes back to the person, who sends it. The contract is docs/companion.md.
+The extension reads what is on the person's screen and sends it here (extension/linkedin.js). The person sends a draft themselves, unless they
+turned on sending: then an email goes out from here, and a LinkedIn message from the extension (extension/linkedin_send.js), within the limits
+below. The contract is docs/companion.md.
 """
 import json
 import re
+import time
+from email.message import EmailMessage
 from urllib.parse import urlsplit
 
 from . import ai, core, skills, sources, writer
@@ -17,6 +20,11 @@ DAILY_READS = 200   # jobs the AI may be asked about in a day, so a long scroll 
 NOTE_LIMIT = 200    # characters of a note on a free LinkedIn account's connection request
 CHEAP = {"anthropic": "claude-haiku-5-5"}  # rating and short messages don't need the big model
 KEY = "outreach"    # in the store: {job id: {"people": [...], "emails": [...]}}. It is in backups, and wiped with everything else
+# Sending by itself. Both stores are private: never in a backup, so restoring one can't turn sending on.
+SEND = "companion_send"  # {"linkedin": bool, "email": bool}, off until the person turns it on
+MAIL = "mail"            # {"host", "port", "user", "password"}
+PER_DAY = {"linkedin": 10, "email": 20}
+GAP = {"linkedin": 120, "email": 30}  # seconds between two that go by themselves
 
 FIT = f"""You judge how good a job is for one person, from 0 to 100.
 {writer.TRUTH}
@@ -273,7 +281,157 @@ def sent(app, body):
     return contacts(app, job["id"])
 
 
-ROUTES = {"see": see, "fit": fit, "keep": keep, "draft": draft, "sent": sent}
+# ---------- sending by itself ----------
+
+def options(app, body):
+    """Reads, and changes when told, who sends."""
+    with app.store.lock:
+        now_on = app.store.get(SEND) or {}
+        new = {k: body[k] is True if k in body else now_on.get(k) is True for k in PER_DAY}
+        app.store.put(SEND, new)
+    mail = app.store.get(MAIL) or {}
+    return {**new, "mail_user": mail.get("user", ""), "mail_host": mail.get("host", ""), "mail_port": mail.get("port", 465), "per_day": PER_DAY}
+
+
+def _smtp(mail):
+    import smtplib  # not in the full extension, which can't open a mail connection
+    import ssl
+    host, port = mail["host"], mail["port"]
+    if port == 465:
+        con = smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context())
+    else:
+        con = smtplib.SMTP(host, port, timeout=20)
+        if host not in ("127.0.0.1", "localhost"):  # a password never crosses a network unprotected
+            con.starttls(context=ssl.create_default_context())
+    try:
+        con.login(mail["user"], mail["password"])
+    except BaseException:
+        con.close()
+        raise
+    return con
+
+
+def mail_setup(app, body):
+    """Saves the mailbox that email goes out from, after signing in to it once. An empty address removes it."""
+    user, password = _text(body.get("user"), 200), str(body.get("password") or "").strip()[:200]
+    if not user:
+        with app.store.lock:
+            app.store.put(MAIL, {})
+        return options(app, {"email": False})
+    host = _text(body.get("host"), 200) or ("smtp.gmail.com" if user.lower().endswith(("@gmail.com", "@googlemail.com")) else "")
+    port = body.get("port") or 465
+    if "@" not in user or not password or not host or type(port) is not int or not 0 < port < 65536:
+        raise Refused("Give your address, its app password and your provider's outgoing (SMTP) server", 400)
+    mail = {"host": host, "port": port, "user": user, "password": password.replace(" ", "") if host == "smtp.gmail.com" else password}
+    try:
+        _smtp(mail).quit()
+    except ImportError:
+        raise Refused("The full extension can't send email. Use the Dossier app for that", 400)
+    except Exception as e:
+        raise Refused(f"Couldn't sign in to {host} ({type(e).__name__}). For Gmail you need an app password, not your usual one", 400)
+    with app.store.lock:
+        app.store.put(MAIL, mail)
+    return options(app, {})
+
+
+def _log(app):
+    found = app.store.get("companion_log")
+    return found if isinstance(found, list) else []
+
+
+def _target(app, body):
+    """(job, channel, key, name) of a person or address that is on the job."""
+    job = app.need(body.get("job_id") or 0)
+    found = contacts(app, job["id"])
+    url, address = _profile_url(body.get("url")), str(body.get("email") or "")
+    person = next((p for p in found["people"] if p["url"] == url), None)
+    if person:
+        return job, "linkedin", url, person["name"]
+    if address in [e["address"] for e in found["emails"]]:
+        return job, "email", address, address
+    raise Refused("That person isn't on this job", 400)
+
+
+def claim(app, body):
+    """Permission for one message to go by itself. It is written down as sent before it goes, so that nothing is ever sent twice.
+
+    {"ok": true}, or {"wait": seconds} when the last one was too recent. Refused when it may not go at all."""
+    with app.store.lock:
+        job, channel, key, name = _target(app, body)
+        if (app.store.get(SEND) or {}).get(channel) is not True:
+            raise Refused("Sending by itself is off", 409)
+        book = _book(app)
+        mine = book[str(job["id"])]
+        if any(key in (entry.get("sent") or {}) for entry in book.values()):
+            raise Refused(f"{name} was already written to", 409)
+        if mine.get("sent") or mine.get("tried"):
+            raise Refused("A message about this job already went out, or didn't get through. Send any other yourself", 409)
+        log, at = _log(app), time.time()
+        today = [x for x in log if x["channel"] == channel and x["day"] == now()[:10]]
+        if len(today) >= PER_DAY[channel]:
+            raise Refused(f"That's {PER_DAY[channel]} by {channel} today, which is the limit", 409)
+        if today and at - today[-1]["time"] < GAP[channel]:
+            return {"wait": int(GAP[channel] - (at - today[-1]["time"])) + 1}
+        mine.setdefault("sent", {})[key] = now()
+        app.store.put(KEY, book)
+        app.store.put("companion_log", (log + [{"channel": channel, "key": key, "day": now()[:10], "time": at}])[-200:])
+    return {"ok": True}
+
+
+def report(app, body):
+    """What became of a claimed message: "sent", "failed" (nothing left) or "unsure". stop turns that way of sending off."""
+    with app.store.lock:
+        job, channel, key, name = _target(app, body)
+        state, why = body.get("state"), _text(body.get("why"), 200)
+        book = _book(app)
+        mine = book[str(job["id"])]
+        if key not in (mine.get("sent") or {}) or state not in ("sent", "failed", "unsure"):
+            raise Refused("Nothing was being sent to them", 400)
+        if state == "failed":
+            del mine["sent"][key]
+            mine.setdefault("tried", {})[key] = now()
+            app.store.put(KEY, book)
+        app.store.log(job["id"], {"sent": f"Dossier messaged {name}", "failed": f"A message to {name} wasn't sent: {why}",
+                                  "unsure": f"A message to {name} may or may not have gone. Check before writing again"}[state])
+        if body.get("stop") is True:
+            app.store.put(SEND, {**(app.store.get(SEND) or {}), channel: False})
+    return contacts(app, job["id"])
+
+
+def send_email(app, body):
+    """Sends one email by itself, with the resume for the job attached."""
+    mail = app.store.get(MAIL) or {}
+    job, channel, address, _ = _target(app, body)
+    subject, words = _text(body.get("subject"), 200), str(body.get("body") or "")[:5000].strip()
+    if channel != "email" or not mail.get("password") or not subject or not words:
+        raise Refused("Set up your email in the companion first", 400)
+    message = EmailMessage()
+    message["From"], message["To"], message["Subject"] = mail["user"], address, subject
+    message.set_content(words)
+    try:
+        name, kind, data = app.resume_file(job["id"])
+        message.add_attachment(data, *(kind.split("/", 1)), filename=name)
+    except Exception as e:  # an email that talks about a CV is no good without one
+        raise Refused(f"No resume could be made to attach ({e})", 409)
+    got = claim(app, body)
+    if "wait" in got:
+        return got
+    state, why = "failed", ""
+    try:
+        con = _smtp(mail)
+        state = "unsure"  # from here on a broken connection doesn't tell whether it left
+        refused = con.send_message(message)
+        state = "failed" if refused else "sent"
+        con.close()
+    except Exception as e:
+        why = type(e).__name__
+        if why in ("SMTPRecipientsRefused", "SMTPSenderRefused", "SMTPDataError"):
+            state = "failed"
+    return {"state": state, "why": why, **report(app, {**body, "state": state, "why": why})}
+
+
+ROUTES = {"see": see, "fit": fit, "keep": keep, "draft": draft, "sent": sent, "options": options, "mail": mail_setup, "claim": claim,
+          "report": report, "email": send_email}
 
 
 def api(app, method, path, body):

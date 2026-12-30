@@ -1,14 +1,15 @@
 # The LinkedIn companion
 
 A panel beside the page, opened from the extension's popup. While it is open and turned on, it reads the LinkedIn job, hiring post or profile in front of you,
-rates jobs against your profile, keeps the good ones in your Shortlist with the people hiring for them, and drafts a message to one of them. **You send it.**
+rates jobs against your profile, keeps the good ones in your Shortlist with the people hiring for them, and drafts a message to one of them.
+**You send it, unless you turn on [sending by itself](#sending-by-itself).**
 
 ## LinkedIn's rules
 
 LinkedIn's User Agreement (section 8.2) and its help page on prohibited software don't allow browser extensions that copy from its pages, or anything that
-automates activity there. An account can be restricted or closed for it. The companion reads only what is already on your screen and never clicks, scrolls,
-types or asks LinkedIn for a page by itself, which makes it far less noticeable than a bot. **It doesn't make it allowed.** So it is off until you tick that you
-accept the risk. Changes that would make it navigate, connect or send on LinkedIn are not wanted.
+automates activity there. An account can be restricted or closed for it. Reading only what is already on your screen is far less noticeable than a bot.
+**It doesn't make it allowed.** So the companion is off until you tick that you accept the risk. Sending on LinkedIn by itself is the kind of automation
+LinkedIn looks for, and carries much more of that risk. It is a second switch, off until you turn it on.
 
 ## What it does with a page
 
@@ -35,12 +36,33 @@ details or the reader's name; the greeting and sign-off are added afterwards. A 
 - **Email:** opens in your own email program. Only an address written in the post is offered. Addresses are never guessed.
 - **I sent it:** remembered, so you don't write twice by accident.
 
+## Sending by itself
+
+Two switches in the panel, one for LinkedIn and one for email, both off. With one on, a job that the companion keeps gets one message to one person,
+without you reading it first. The panel counts down 20 seconds, in which you can stop it.
+
+| Rule | |
+|---|---|
+| Who | The first person in the hiring team, or the author of the post. Else the first address in the post |
+| How often | One message for each job, and never the same person or address twice |
+| Limits | LinkedIn: 10 a day, 2 minutes apart. Email: 20 a day, 30 seconds apart |
+| Wording | The AI's draft when it passes the checks, else the plain draft |
+| Anything unexpected | It stops and leaves the profile open. It isn't tried again by itself. If LinkedIn shows a warning or a limit, its switch turns off |
+
+**LinkedIn:** the profile opens in a tab behind yours. If you aren't connected, it sends a connection request with the note; if you are, a message.
+The panel has to stay open. Free accounts get only a few notes a month; when LinkedIn offers no place for one, nothing is sent.
+
+**Email** needs the Dossier app, not the full extension, which can't open a mail connection. Give the panel your address and an app password
+(for Gmail, made in your Google account under Security). Dossier signs in once to check it, and attaches your resume for the job. The password stays in
+Dossier's data and is never part of a backup. A restored backup never turns sending on.
+
 ## Code
 
 `extension/linkedin.js` reads a page, `extension/companion.js` is the panel, `app/companion.py` rates, keeps and drafts. The routes are `POST /api/ext/companion/`
-`see`, `fit`, `keep`, `draft` and `sent`. The people are in the store under `outreach`. AI work goes through the same tasks as the rest ([ai.md](ai.md)).
+`see`, `fit`, `keep`, `draft`, `sent`, `options`, `mail`, `claim`, `report` and `email`. `extension/linkedin_send.js` sends on LinkedIn. The people are in the store under `outreach`. AI work goes through the same tasks as the rest ([ai.md](ai.md)).
 
 ## Tested, and not tested
 
 `tests/test_companion.py` and `tests/browser/test_companion.js` use made-up pages in `tests/forms/linkedin-*.html`, served at LinkedIn's address by the test.
-**It has not been tried on the real LinkedIn**, whose pages may be laid out differently, and no AI company has been called. It looks for English and French headings.
+**It has not been tried on the real LinkedIn**, whose pages and buttons may be laid out differently, and no AI company or real mailbox has been used.
+Expect sending on LinkedIn to need fixes. Watch the first few. It looks for English and French headings.

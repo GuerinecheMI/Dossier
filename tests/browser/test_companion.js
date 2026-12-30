@@ -34,12 +34,13 @@ async function until(check, limit, what) {
     }
     browser = await launch({ port, token, full, others: true, onSubmit: () => {} });
     const { context, extensionId, popup } = browser;
-    const asked = [];
+    const asked = [], delivered = [];
     await context.route("https://www.linkedin.com/**", (route) => {
       const url = new URL(route.request().url());
+      if (url.pathname === "/sent-log") { delivered.push(route.request().postDataJSON()); return route.fulfill({ body: "ok" }); }
       asked.push(url.pathname);
-      const name = url.pathname.startsWith("/jobs/") ? "job" : url.pathname.startsWith("/feed") ? "feed" : "";
-      return route.fulfill({ contentType: "text/html; charset=utf-8", body: name ? PAGE(name) : "<main><h1>Sara Example</h1></main>" });
+      const name = url.pathname.startsWith("/jobs/") ? "job" : url.pathname.startsWith("/feed") ? "feed" : url.pathname.startsWith("/in/") ? "profile" : "";
+      return route.fulfill({ contentType: "text/html; charset=utf-8", body: name ? PAGE(name) : "<p>Nothing</p>" });
     });
     if (full) await popup.reload();
     const api = async (method, url, body) => {
@@ -59,7 +60,7 @@ async function until(check, limit, what) {
     // In a browser the panel sits beside the tab. Here it is a tab itself, so "the tab in front" is the LinkedIn one.
     await panel.addInitScript(() => {
       const query = chrome.tabs.query.bind(chrome.tabs);
-      chrome.tabs.query = async (q) => (q.active ? (await query({})).filter((t) => /^https:\/\/www\.linkedin\.com\/(jobs|feed|in)/.test(t.url)).slice(0, 1) : query(q));
+      chrome.tabs.query = async (q) => (q.active ? (await query({})).filter((t) => /^https:\/\/www\.linkedin\.com\/(jobs|feed|in)/.test(t.url) && !t.url.includes("sara-example/?")).slice(0, 1) : query(q));
     });
     await panel.setViewportSize({ width: 380, height: 900 });
     await panel.goto(`chrome-extension://${extensionId}/companion.html`);
@@ -108,6 +109,66 @@ async function until(check, limit, what) {
     // Turned off, it stops looking.
     await panel.locator("#stop").click();
     await panel.locator("#off").waitFor();
+    // With sending turned on, a newly kept job gets one note by itself, after a pause the person can stop it in.
+    await popup.evaluate(() => chrome.storage.local.set({ companionPause: 2 }));
+    await panel.reload();
+    await panel.locator("#agree").check();
+    await panel.locator("#on").click();
+    await panel.locator("#auto-linkedin").check();
+    await panel.locator("#linkedinwarn").waitFor();
+    assert.strictEqual(delivered.length, 0);
+    await api("POST", "/api/wipe", { confirm: "nothing" }); // refused: the data stays
+    await linkedin.goto("https://www.linkedin.com/jobs/view/123456/");
+    await sleep(5000);
+    assert.strictEqual(delivered.length, 0, "a job already written about isn't written about again");
+    await linkedin.goto("https://www.linkedin.com/jobs/view/999999/");
+    await panel.reload();
+    await panel.locator("#going").waitFor({ timeout: 30000 }).catch(() => {});
+    await sleep(6000);
+    assert.strictEqual(delivered.length, 0, "Sara was already written to, so the next person isn't written to about the same job either");
+
+    // The sender itself, on each kind of profile.
+    const send = async (query, name = "Sara Example") => {
+      const page = await context.newPage();
+      await page.goto(`https://www.linkedin.com/in/sara-example/${query}`);
+      await page.addScriptTag({ path: path.join(ROOT, "extension", "linkedin_send.js") });
+      const out = await page.evaluate((n) => sendOnLinkedIn({ name: n, note: "Hi Sara, a note.", message: "Hi Sara,\n\nA message." }), name);
+      out.sent = await page.evaluate(() => window.sent);
+      await page.close();
+      return out;
+    };
+    for (const [query, state, kind] of [["", "sent", "note"], ["?menu", "sent", "note"], ["?first", "sent", "message"], ["?first&chat", "sent", "message"], ["?pending", "failed"], ["?nonote", "failed"], ["?limit", "failed"]]) {
+      const out = await send(query);
+      assert.strictEqual(out.state, state, `${query}: ${JSON.stringify(out)}`);
+      assert.deepStrictEqual(out.sent.map((s) => s.kind), kind ? [kind] : [], query);
+    }
+    assert.strictEqual((await send("", "Another Person")).state, "failed");
+    assert.strictEqual((await send("?limit")).stop, true);
+    delivered.length = 0;
+    asked.length = 0;
+
+    // From the job page to the note, all by itself.
+    await panel.locator("#stop").click();
+    await api("POST", "/api/wipe", { confirm: "delete everything" });
+    if (!full) await popup.evaluate((t) => chrome.storage.local.set({ token: t }), (await api("GET", "/api/settings")).token);
+    const again = (await api("GET", "/api/settings"));
+    delete again.token;
+    await api("PUT", "/api/settings", { ...again, auto: false });
+    await api("PUT", "/api/profile", { first_name: "Amina", full_name: "Amina Test", country: "Algeria", city: "Algiers", skills: ["Python", "Linux", "Wireshark", "OSPF"], preferences: { titles: ["Network Technician"] } });
+    await linkedin.goto("about:blank");
+    await panel.reload();
+    await panel.locator("#agree").check();
+    await panel.locator("#on").click();
+    await panel.locator("#auto-linkedin").check();
+    await linkedin.goto("https://www.linkedin.com/jobs/view/123456/");
+    await until(() => delivered.length, 60000, "for the note to go by itself").catch(async (e) => { console.log(await panel.locator("body").innerText(), context.pages().map((p) => p.url())); throw e; });
+    await panel.locator("#msg", { hasText: "Sent to Sara Example" }).waitFor({ timeout: 20000 });
+    await sleep(4000);
+    assert.deepStrictEqual(delivered.map((d) => [d.kind, d.path]), [["note", "/in/sara-example/"]], "one note, to one person");
+    assert(delivered[0].words.startsWith("Hi Sara, I'm applying for the Network Technician role"));
+    assert.strictEqual(context.pages().filter((p) => p.url().includes("/in/sara-example")).length, 0, "the tab is closed once it went");
+    await shot("sending");
+
     assert.deepStrictEqual(errors, []);
     assert.deepStrictEqual(asked.filter((p) => !/^\/(jobs\/view\/123456\/|feed\/|in\/sara-example\/|favicon\.ico)$/.test(p)), [], "the companion never asks LinkedIn for anything");
     console.log(`ok - the companion (${full ? "full extension" : "with the program"})`);

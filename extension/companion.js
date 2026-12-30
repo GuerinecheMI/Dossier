@@ -1,6 +1,7 @@
 "use strict";
 /* The LinkedIn companion, in the browser's side panel. While it is open and turned on, it looks at the LinkedIn tab in front, asks Dossier
-   what it thinks of the job there, and shows a message to send. It never sends one. The contract is docs/companion.md. */
+   what it thinks of the job there, and shows a message to send. It sends one itself only when the person turned that on.
+   The contract is docs/companion.md. */
 const $ = (id) => document.getElementById(id);
 const LINKEDIN = { origins: ["https://www.linkedin.com/*"] };
 const LOOK_EVERY = 1500;
@@ -53,6 +54,7 @@ async function consider(job, inFront) {
     if (moved || !open) display(known);
     await judge(job, known);
     if (worth(known) && !known.job_id) await keep(known);
+    if (worth(known)) queue(known);
     listSeen();
     if (open === known) display(known);
     return;
@@ -61,7 +63,7 @@ async function consider(job, inFront) {
   const more = job.people.filter((p) => !known.people.some((q) => q.url === p.url));
   if (more.length) {
     known.people = [...known.people, ...more];
-    if (known.job_id) await keep(known); else if (open === known) display(known);
+    if (known.job_id) { await keep(known); if (worth(known)) queue(known); } else if (open === known) display(known);
   }
   if (moved && open !== known) display(known);
 }
@@ -197,11 +199,121 @@ on("done", async () => {
 on("keep", () => keep(open));
 on("search", () => chrome.tabs.create({ url: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${open.company} recruiter`)}` }));
 
+// ---------- sending by itself ----------
+let auto = {}, pause = 20, cancelled = false, pumping = false;
+const waiting = [], queued = new Set();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function queue(job) {
+  if (!job.job_id || queued.has(job.job_id) || (!auto.linkedin && !auto.email)) return;
+  const people = job.people || [], emails = (job.emails || []).filter((e) => typeof e !== "string");
+  if ([...people, ...emails].some((x) => x.contacted)) return; // one message for each job
+  const who = auto.linkedin && people[0] ? { url: people[0].url } : auto.email && emails[0] ? { email: emails[0].address } : null;
+  if (!who) return;
+  queued.add(job.job_id);
+  waiting.push({ job, who, name: who.email || people[0].name });
+  pump().catch((e) => say(e.message));
+}
+
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  try {
+    while (waiting.length && timer) {
+      const next = waiting.shift();
+      try { await sendOne(next); } catch (e) { say(e.message); }
+    }
+  } finally { pumping = false; $("going").hidden = true; }
+}
+
+// The countdown, and any longer wait the limits ask for. False when the person said no, or sending or the companion was turned off.
+async function countdown(seconds, name, channel) {
+  for (let left = seconds; left > 0; left--) {
+    if (cancelled || !timer || !auto[channel]) return false;
+    $("goingwhat").textContent = `Writing to ${name} in ${left} seconds.`;
+    await sleep(1000);
+  }
+  return !cancelled && !!timer && auto[channel];
+}
+
+async function sendOne({ job, who, name }) {
+  const channel = who.email ? "email" : "linkedin", body = { job_id: job.job_id, ...who };
+  const got = await call("companion/draft", body);
+  let draft = got.draft;
+  if (got.task) try { draft = (await ai(got.task)).draft; } catch { /* the plain draft, which is made from the profile alone */ }
+  cancelled = false;
+  $("going").hidden = false;
+  if (!(await countdown(pause, name, channel))) return;
+  if (who.email) {
+    let out = await call("companion/email", { ...body, subject: draft.subject, body: draft.message });
+    while (out.wait) {
+      if (!(await countdown(out.wait, name, channel))) return;
+      out = await call("companion/email", { ...body, subject: draft.subject, body: draft.message });
+    }
+    return finished(job, out, name, out.state, out.why);
+  }
+  let go = await call("companion/claim", body);
+  while (go.wait) {
+    if (!(await countdown(go.wait, name, channel))) return;
+    go = await call("companion/claim", body);
+  }
+  $("goingwhat").textContent = `Writing to ${name}...`;
+  const result = await onProfile(who.url, { name, note: draft.note, message: draft.message });
+  const out = await call("companion/report", { ...body, ...result });
+  if (result.stop) await readOptions();
+  finished(job, out, name, result.state, result.why);
+}
+
+// In a tab behind the one being read. It is closed only when the message certainly went.
+async function onProfile(url, msg) {
+  let tab;
+  try {
+    tab = await chrome.tabs.create({ url, active: false });
+    for (const end = Date.now() + 30000; (await chrome.tabs.get(tab.id)).status !== "complete"; await sleep(300)) if (Date.now() > end) return { state: "failed", why: "The profile took too long to load" };
+  } catch { return { state: "failed", why: "The profile couldn't be opened" }; }
+  try {
+    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: sendOnLinkedIn, args: [msg] });
+    if (result?.state === "sent") await chrome.tabs.remove(tab.id);
+    return result || { state: "unsure", why: "The page didn't answer" };
+  } catch { return { state: "unsure", why: "The page changed while it was being sent" }; }
+}
+
+function finished(job, out, name, state, why) {
+  Object.assign(job, { people: out.people, emails: out.emails });
+  say(state === "sent" ? `Sent to ${name}.` : state === "failed" ? `Not sent to ${name}: ${why}.` : `${name} may or may not have got it: ${why}. Check before writing again.`);
+  if (open === job) display(job);
+}
+
+async function readOptions(change = {}) {
+  const got = await call("companion/options", change);
+  auto = { linkedin: got.linkedin, email: got.email };
+  for (const channel of ["linkedin", "email"]) $(`auto-${channel}`).checked = got[channel];
+  $("linkedinwarn").hidden = !got.linkedin;
+  $("cap-linkedin").textContent = got.per_day.linkedin;
+  $("mail").hidden = !got.email || DossierLink.solo;
+  $("mailstate").textContent = got.mail_user ? `Emails go from ${got.mail_user}, with your resume attached.` : "Sign in to the mailbox they should come from. For Gmail, make an app password in your Google account.";
+  if (got.mail_user && !$("mail-user").value) { $("mail-user").value = got.mail_user; $("mail-host").value = got.mail_host; $("mail-port").value = got.mail_port; }
+}
+for (const channel of ["linkedin", "email"]) $(`auto-${channel}`).addEventListener("change", async () => {
+  try {
+    if (channel === "email" && DossierLink.solo && $("auto-email").checked) { $("auto-email").checked = false; return say("The full extension can't send email. Use the Dossier app for that."); }
+    await readOptions({ [channel]: $(`auto-${channel}`).checked });
+  } catch (e) { say(e.message); }
+});
+on("mail-save", async () => {
+  await call("companion/mail", { user: $("mail-user").value, password: $("mail-password").value, host: $("mail-host").value, port: Number($("mail-port").value) });
+  $("mail-password").value = "";
+  await readOptions();
+  say("Signed in and saved.");
+});
+on("cancel", () => { cancelled = true; $("going").hidden = true; });
+
 // ---------- on and off ----------
 function stopLooking() { clearInterval(timer); timer = 0; }
 function startLooking() {
   show("app");
   stopLooking();
+  readOptions().catch((e) => say(e.message));
   let busy = false;
   timer = setInterval(async () => {
     if (busy) return;
@@ -233,9 +345,10 @@ $("liked").addEventListener("change", async () => {
 });
 
 async function start() {
-  const kept = await chrome.storage.local.get(["token", "companion", "companionLiked"]);
+  const kept = await chrome.storage.local.get(["token", "companion", "companionLiked", "companionPause"]);
   token = kept.token || "";
   liked = kept.companionLiked || 65;
+  pause = kept.companionPause || 20; // seconds to stop a message that goes by itself. The tests shorten it
   $("liked").value = liked;
   if (!token && !DossierLink.solo) return show("pair");
   if (kept.companion && (await chrome.permissions.contains(LINKEDIN))) return startLooking();

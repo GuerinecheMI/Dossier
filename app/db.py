@@ -13,7 +13,7 @@ from .core import score_job
 FOLDERS = ("inbox", "shortlist", "ready", "applied", "interview", "offer", "rejected", "skipped")
 SENT = ("applied", "interview", "offer", "rejected")
 APPLY_STATES = ("queued", "filling", "submitting", "applied", "questions", "needs_you", "unsure")
-PRIVATE = ("token", "token_own", "ai_keys")  # never in a backup, never taken from one, kept when one is restored
+PRIVATE = ("token", "token_own", "ai_keys", "mail", "companion_send")  # never in a backup, never taken from one, kept when one is restored
 KEPT = PRIVATE + ("companies",)  # the downloaded list of companies is public, but it needn't be in a backup either
 RESUME_FILE = "resume.pdf"  # the PDF uploaded for auto-apply, next to the database
 SENT = ("applied", "interview", "offer", "rejected")

@@ -15,7 +15,7 @@
 
 <section id="off" hidden>
   <h2>Before you turn it on</h2>
-  <p>While this panel is open, Dossier reads the LinkedIn jobs and posts on your screen and rates them against your profile. It doesn't click, scroll or send anything.</p>
+  <p>While this panel is open, Dossier reads the LinkedIn jobs and posts on your screen and rates them against your profile. It doesn't click, scroll or send anything unless you turn sending on afterwards.</p>
   <p class="warn"><strong>LinkedIn doesn't allow extensions that copy from its pages.</strong> It can restrict or close an account for using one, and reading only what you look at doesn't make it allowed.</p>
   <label class="check"><input type="checkbox" id="agree"> I accept that risk for my account</label>
   <button id="on" class="main" disabled>Turn on</button>
@@ -45,7 +45,30 @@
       <button id="done">I sent it</button>
     </div>
   </article>
+  <section id="going" hidden>
+    <p id="goingwhat" role="status"></p>
+    <button id="cancel">Don't send this one</button>
+  </section>
   <section id="found" hidden><h3>Seen this time</h3><ul id="seen"></ul></section>
+  <section id="sending">
+    <h3>Who sends the messages?</h3>
+    <p>You do, unless you tick these. Then Dossier writes to one person about each job it keeps, without asking first.</p>
+    <label class="check"><input type="checkbox" id="auto-linkedin"> Send on LinkedIn by itself</label>
+    <p class="warn" id="linkedinwarn" hidden>LinkedIn bans this and can restrict or close your account. At most <span id="cap-linkedin"></span> a day.</p>
+    <label class="check"><input type="checkbox" id="auto-email"> Send emails by itself</label>
+    <div id="mail" hidden>
+      <p id="mailstate"></p>
+      <label for="mail-user">Your email address</label>
+      <input id="mail-user" type="email" autocomplete="off">
+      <label for="mail-password">App password</label>
+      <input id="mail-password" type="password" autocomplete="off">
+      <label for="mail-host">Outgoing server (not needed for Gmail)</label>
+      <input id="mail-host" autocomplete="off">
+      <label for="mail-port">Port</label>
+      <input id="mail-port" type="number" value="465">
+      <button id="mail-save">Sign in and save</button>
+    </div>
+  </section>
   <section id="rules">
     <label for="liked">Keep jobs that score at least</label>
     <input id="liked" type="number" min="30" max="100" step="5">
@@ -57,6 +80,7 @@
 <script src="link.js"></script>
 <script src="ai/engine.js"></script>
 <script src="linkedin.js"></script>
+<script src="linkedin_send.js"></script>
 <script src="companion.js"></script>
 </body>
 </html>

@@ -1,5 +1,7 @@
 """The LinkedIn companion: rating, keeping, drafting. No AI and no site is ever called here."""
 import json
+import socketserver
+import threading
 import unittest
 from unittest import mock
 
@@ -104,6 +106,105 @@ class Companion(Base):
         self.assertNotIn("Sara", json.dumps(sent))
         status, out, _ = self.carry_out(self.good("draft", who)["task"], {**honest, "message": honest["message"] + " I led 40 engineers at Vodafone."})
         self.assertEqual(status, 422, out)
+
+    def job_with_people(self, n=1):
+        other = {"url": f"https://www.linkedin.com/jobs/view/{n}00/", "title": f"Network Engineer {n}", "company": f"Company {n}",
+                 "people": [{"name": f"Person {n}", "url": f"https://www.linkedin.com/in/person-{n}/"}], "emails": [f"jobs{n}@company.example"]}
+        return {"job_id": self.good("keep", {**POST, **other})["job_id"], "url": f"https://www.linkedin.com/in/person-{n}/"}
+
+    def test_nothing_goes_by_itself_until_turned_on(self):
+        self.assertEqual(self.good("options", {})["linkedin"], False)
+        self.assertEqual(self.post("claim", self.job_with_people())[0], 409)
+
+    def test_one_message_for_each_job_and_never_twice(self):
+        who = self.job_with_people()
+        self.good("options", {"linkedin": True, "email": True})
+        self.assertEqual(self.good("claim", who), {"ok": True})
+        self.assertEqual(self.post("claim", who)[0], 409)
+        self.assertEqual(self.post("claim", {"job_id": who["job_id"], "email": "jobs1@company.example"})[0], 409)
+        self.good("report", {**who, "state": "sent"})
+        self.assertIn("Dossier messaged Person 1", [h["what"] for h in self.store.rows("SELECT what FROM history")])
+
+    def test_a_failed_one_is_not_retried_by_itself(self):
+        who = self.job_with_people()
+        self.good("options", {"linkedin": True})
+        self.good("claim", who)
+        out = self.good("report", {**who, "state": "failed", "why": "no button", "stop": True})
+        self.assertEqual(out["people"][0]["contacted"], "")
+        self.assertFalse(self.good("options", {})["linkedin"], "LinkedIn objected, so sending is off")
+        self.good("options", {"linkedin": True})
+        self.assertEqual(self.post("claim", who)[0], 409)
+
+    def test_the_gap_and_the_daily_limit(self):
+        self.good("options", {"linkedin": True})
+        jobs = [self.job_with_people(n) for n in (1, 2, 3)]
+        self.good("claim", jobs[0])
+        self.assertGreater(self.good("claim", jobs[1])["wait"], 100)
+        with mock.patch.object(companion, "GAP", {"linkedin": 0, "email": 0}), mock.patch.object(companion, "PER_DAY", {"linkedin": 2, "email": 2}):
+            self.good("claim", jobs[1])
+            self.assertEqual(self.post("claim", jobs[2])[0], 409)
+
+    def test_a_backup_neither_holds_the_password_nor_turns_sending_on(self):
+        self.store.put(companion.MAIL, {"host": "h", "port": 465, "user": "me@example.test", "password": "secret-pass"})
+        self.good("options", {"linkedin": True})
+        backup = json.dumps(self.store.dump())
+        self.assertNotIn("secret-pass", backup)
+        self.assertNotIn("companion_send", backup)
+
+    def test_email_goes_once_with_the_resume(self):
+        sent = []
+
+        class Box:
+            def send_message(self, message):
+                sent.append(message)
+                return {}
+
+            def quit(self):
+                pass
+            close = quit
+        job_id = self.job_with_people()["job_id"]
+        body = {"job_id": job_id, "email": "jobs1@company.example", "subject": "Application", "body": "Hi,\n\nHello."}
+        self.server.app.resume_file = lambda job: ("cv.pdf", "application/pdf", b"%PDF-1.4")
+        with mock.patch.object(companion, "_smtp", lambda mail: Box()):
+            self.good("mail", {"user": "me@gmail.com", "password": "abcd efgh ijkl mnop"})
+            self.good("options", {"email": True})
+            self.assertEqual(self.good("email", body)["state"], "sent")
+            self.assertEqual(self.post("email", body)[0], 409)
+        self.assertEqual(len(sent), 1)
+        self.assertEqual((sent[0]["From"], sent[0]["To"]), ("me@gmail.com", "jobs1@company.example"))
+        self.assertEqual([a.get_filename() for a in sent[0].iter_attachments()], ["cv.pdf"])
+
+    def test_email_over_a_real_mail_connection(self):
+        got = []
+
+        class Mail(socketserver.StreamRequestHandler):
+            def handle(self):
+                self.wfile.write(b"220 test\r\n")
+                data = False
+                for line in self.rfile:
+                    if data:
+                        got.append(line)
+                        if line == b".\r\n":
+                            data = False
+                            self.wfile.write(b"250 ok\r\n")
+                        continue
+                    word = line.split()[0].upper()
+                    data = word == b"DATA"
+                    self.wfile.write({b"EHLO": b"250-test\r\n250 AUTH PLAIN\r\n", b"AUTH": b"235 ok\r\n", b"DATA": b"354 go\r\n", b"QUIT": b"221 bye\r\n"}.get(word, b"250 ok\r\n"))
+                    if word == b"QUIT":
+                        return
+        box = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Mail)
+        box.daemon_threads = True
+        threading.Thread(target=box.serve_forever, daemon=True).start()
+        self.addCleanup(box.server_close)
+        self.addCleanup(box.shutdown)
+        self.server.app.resume_file = lambda job: ("cv.pdf", "application/pdf", b"%PDF-1.4")
+        job_id = self.job_with_people()["job_id"]
+        self.good("mail", {"user": "me@example.test", "password": "secret", "host": "127.0.0.1", "port": box.server_address[1]})
+        self.good("options", {"email": True})
+        out = self.good("email", {"job_id": job_id, "email": "jobs1@company.example", "subject": "Application", "body": "Hello."})
+        self.assertEqual(out["state"], "sent", out)
+        self.assertIn(b"To: jobs1@company.example\r\n", got)
 
 
 if __name__ == "__main__":
