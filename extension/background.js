@@ -848,7 +848,7 @@ async function tick(asked = false) {
     await flush();
     const { task, why } = await next();
     if (task) return await apply(task);
-    await setStatus({ text: { off: "Auto-apply is off", limit: "Today's limit is reached", empty: "Nothing waiting to be sent", check: "Forms are open for you to check", busy: "An application is already being sent" }[why] || "Idle" });
+    await setStatus({ text: { off: "Auto-apply is off", limit: "Today's limit is reached", profile: "Your profile isn't finished. Open Dossier to fill it in", empty: "Nothing waiting to be sent", check: "Forms are open for you to check", busy: "An application is already being sent" }[why] || "Idle" });
   } catch (e) {
     await setStatus({ text: e.message });
   } finally {

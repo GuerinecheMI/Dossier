@@ -1,5 +1,13 @@
 # Changelog
 
+## Not released yet
+
+- Each job in the list shows what the work is, the pay when the post names it, and the skills you share with it, instead of only a title and a score.
+- The job page opens on the post alone. What Dossier makes of it moved to a tab of its own, Summary: how well it fits, the pay, what you'd do, what they ask for and which of those skills you have. The tab you used last stays open from job to job.
+- When no AI is set up, Today, Auto-apply, the letter and the list before sending say so and what that means. Setting one up takes one box, and Dossier offers it once before the first application. Everything still works without one.
+- Nothing is sent before your profile has a name, email, phone, city, country, skills and a job, project or school. Dossier asks for what's missing in one box, along with the questions nearly every form asks.
+- The headline, summary and introduction in your profile are written for you in the first run, from what your profile already says. An AI can write them if you have one. You can change them at any time.
+
 ## 0.3 beta, 29 December 2026
 
 - Dossier finds companies by itself. A database of careers pages updates itself on GitHub every day, your copy downloads it once a day and reads the pages that suit you, and it learns more from your own searches. The list of companies kept by hand is gone.

@@ -12,7 +12,7 @@ import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import ai, apply, boards, companies, core, writer
+from . import ai, apply, boards, companies, complete, core, writer
 from .core import Refused
 from .db import RESUME_FILE, now
 
@@ -60,8 +60,16 @@ def keep_settings(store, others, changes=None):
         store.put("settings", {**others, "apply": _clean_settings({**settings(store), **(changes or {})})})
 
 
+def whole_profile(app):
+    """Nothing is sent with half a profile: a form is no place to find out that the phone number is missing."""
+    if complete.gaps(app.profile)["needed"]:
+        raise Refused("Finish your profile first. Forms are filled in from it", 400)
+
+
 def _save_settings(app, body):
     store = app.store
+    if body.get("on") is True and not settings(store)["on"]:
+        whole_profile(app)
     before = own_browser(app)
     keep_settings(store, store.get("settings") or {}, {k: body[k] for k in DEFAULTS if k in body})
     if own_browser(app) != before:  # the other browser hasn't been heard from, or may do less
@@ -319,6 +327,8 @@ def _next(app, body):
         return {"task": None, "why": why}
     if not config["on"]:
         return none("off")
+    if complete.gaps(app.profile)["needed"]:
+        return none("profile")
     if store.rows("SELECT 1 FROM applications WHERE state IN ('filling','submitting')"):
         return none("busy")
     for job in store.rows("SELECT * FROM jobs WHERE status='ready' AND id NOT IN (SELECT job_id FROM applications) ORDER BY approved_at, id"):

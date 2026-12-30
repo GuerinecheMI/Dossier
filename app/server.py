@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import ai, apply, applyqueue, companies, core, desk, docx, facts, finder, launch, newcomer, pdf, resume, skills, sources, trail
+from . import ai, apply, applyqueue, brief, companies, complete, core, desk, docx, facts, finder, launch, newcomer, pdf, resume, skills, sources, trail
 from .db import FOLDERS, SENT, now
 
 try:
@@ -88,7 +88,7 @@ def clean_profile(raw):
 
 
 def scoring_rules():
-    return hashlib.sha256(b"".join(Path(m.__file__).read_bytes() for m in (core, skills))).hexdigest()
+    return hashlib.sha256(b"".join(Path(m.__file__).read_bytes() for m in (core, skills, brief))).hexdigest()
 
 
 def is_loopback(url):
@@ -164,6 +164,7 @@ class App:
         job["logo"] = self.store.logo(job["company"])
         away = job["form"] and apply.other_url({"url": job["form"]})
         job["form"] = apply.apply_url(job, applyqueue._boards(self)) or away or ""
+        job["brief"] = brief.summary(job)
         job.pop("key"), job.pop("twin"), job.pop("location_full")
         return job
 
@@ -385,7 +386,7 @@ class App:
         if (method, path) == ("GET", "/api/state"):
             return {"counts": s.counts(), "fetching": self.fetching, "rescoring": self.rescoring is not None, "has_profile": bool(self.profile["full_name"]),
                     "open_questions": s.rows("SELECT COUNT(*) n FROM answers WHERE answer=''")[0]["n"], "ai": bool(ai.chosen(self)) or bool(self.settings["ai"]["builtin"]), "writes": ai.chosen(self),
-                    "apply": applyqueue.summary(self), "practice": self.practice}
+                    "apply": applyqueue.summary(self), "practice": self.practice, "gaps": complete.gaps(self.profile)}
         if (method, path) == ("GET", "/api/jobs"):
             folder = query.get("folder", "inbox")
             if folder not in FOLDERS + ("closed", "all"):

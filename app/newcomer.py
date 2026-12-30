@@ -9,7 +9,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import suggest
+from . import complete, suggest
 from .applyqueue import Refused
 
 WATCH_FOR = 15 * 60  # seconds
@@ -170,6 +170,8 @@ def sweep(parent=None, older_than=86400):
 def api(app, method, path, body):
     if (method, path) == ("GET", "/api/suggest"):
         return {**suggest.wishes(app.profile), "here": here()}
+    if (method, path) == ("GET", "/api/about"):
+        return complete.about(app.profile)
     if path == "/api/setup/watch":
         if method == "POST":
             return {"watching": False if app.watch.stop() or body.get("stop") else app.watch.start()}
