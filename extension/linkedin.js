@@ -1,6 +1,6 @@
 /* Reads what is on a LinkedIn page the person is looking at. The side panel runs it in the tab, so it has to stand on its own.
    It only reads: nothing is clicked, scrolled, typed or asked of LinkedIn. It goes by headings and links, which change less often than class names.
-   Returns {kind: "job"}, {kind: "posts"}, {kind: "person"} or null. */
+   Returns {kind: "job"}, {kind: "posts"}, {kind: "person"}, {kind: "company"} or null. */
 function readLinkedIn() {
   const text = (el) => (el ? el.innerText || "" : "").replace(/[ \t\u00a0]+/g, " ").replace(/ ?\n\s*/g, "\n").trim();
   const lines = (el) => text(el).split("\n").map((l) => l.trim()).filter(Boolean);
@@ -30,6 +30,16 @@ function readLinkedIn() {
       role = all.slice(at + 1).find((l) => l.length > 8 && !NOISE.test(l) && !/^\(.*\)$/.test(l)) || "";
     }
     return { kind: "person", url: profile({ getAttribute: () => path }), name: tidyName(text(h)), role: role.slice(0, 160) };
+  }
+
+  // A company's About page names its website, which is where a careers address can be looked up.
+  if (/^\/company\/[^/]+\/about\/?$/.test(path)) {
+    const h = document.querySelector("main h1") || document.querySelector("h1");
+    const label = [...document.querySelectorAll("dt, h3")].find((el) => /^(website|site web|الموقع الإلكتروني)$/i.test(text(el)));
+    const site = label?.nextElementSibling?.querySelector("a[href]") || (label?.nextElementSibling?.matches("a[href]") ? label.nextElementSibling : null);
+    // LinkedIn may send outside links through itself. The words of the link are then the address.
+    const address = site && /(^|\.)linkedin\.com$/.test(new URL(site.href).hostname) ? text(site).split(/\s/)[0].replace(/^(?!https?:)/, "https://") : site?.href;
+    return h && site ? { kind: "company", name: text(h), website: address } : null;
   }
 
   const id = (/^\/jobs\/view\/(?:[^/]*-)?(\d+)/.exec(path) || [])[1] || (path.startsWith("/jobs") ? new URLSearchParams(location.search).get("currentJobId") : "");
@@ -66,14 +76,20 @@ function readLinkedIn() {
   }
 
   if (!/^\/($|feed|posts\/|search\/results\/(content|all)|company\/[^/]+\/posts)/.test(path)) return null;
-  const HIRING = /(we('|’)?re hiring|we are hiring|is hiring|i('|’)m hiring|i am hiring|now hiring|hiring an? |join our team|on recrute|nous recrutons|#hiring)/i;
+  // Said outright, or in the ordinary words people use in a post. Somebody looking for work is not an opening.
+  const HIRING = new RegExp([
+    "we('|’)?re hiring", "we are hiring", "is hiring", "i('|’)m hiring", "i am hiring", "now hiring", "hiring an? ", "join (our|my|the) team", "#hiring",
+    "(we('|’)?re|we are|i('|’)m|my team is) looking for an? [^.!?\\n]{0,60}(developer|engineer|designer|intern|manager|analyst|technician|specialist|consultant|assistant|writer|teacher|accountant|nurse|chef)",
+    "(open|new) (position|role|opening|vacancy)", "(position|role|vacancy) (is )?(now )?open", "send (me |us )?your (cv|resume|résumé)",
+    "on recrute", "nous recrutons", "nous (re)?cherchons (un|une|des) ", "offre d('|’)emploi", "poste à pourvoir", "مطلوب", "نوظف"].join("|"), "i");
+  const SEEKING = /#opentowork|i('|’)?m (currently |actively )?(looking|searching) for (a |an |my )?(new )?(job|role|position|opportunit|internship)|je (re)?cherche (un |une )?(emploi|stage|poste|alternance)/i;
   const found = [...document.querySelectorAll('[data-urn*="urn:li:activity"], [data-id*="urn:li:activity"], [role="article"]')];
   const posts = [];
   for (const el of found) {
     if (!visible(el) || found.some((o) => o !== el && el.contains(o))) continue;
     const all = text(el);
     const hit = lines(el).find((l) => HIRING.test(l));
-    if (!hit) continue;
+    if (!hit || SEEKING.test(all)) continue;
     const who = [...el.querySelectorAll('a[href*="/in/"]')].find((a) => lines(a).length);
     const firm = [...el.querySelectorAll('a[href*="/company/"]')].find((a) => lines(a).length);
     const urn = /urn:li:activity:\d+/.exec(`${el.dataset.urn || ""} ${el.dataset.id || ""} ${el.closest("[data-urn], [data-id]")?.outerHTML.slice(0, 500) || ""}`);
@@ -81,8 +97,17 @@ function readLinkedIn() {
     let hash = 0;
     for (const c of all.slice(0, 600)) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
     const named = /hiring(?: for)?(?: an?| our next)? ([^.!?:\n,(|]{4,70})/i.exec(hit);
-    posts.push({ kind: "post", url: urn ? `https://www.linkedin.com/feed/update/${urn[0]}/` : `https://www.linkedin.com/feed/?post=${hash}`,
-      title: (named ? named[1] : hit).replace(/#/g, "").trim().slice(0, 120), company: firm ? lines(firm)[0] : "", location: "", description: all.slice(0, 6000),
+    // Who is hiring: the company that posted, else the one named in the line or in the author's headline.
+    const headline = who ? lines(el).find((l) => / (at|chez|@) /i.test(l) && l !== hit) || "" : "";
+    const employer = firm ? lines(firm)[0] : (/\b(?:at|chez)\s+([A-Z][\w&.' -]{1,40}?)\s+is hiring/.exec(hit) || / (?:at|chez|@) ([^|•·,\n(]{2,40})/i.exec(headline) || [])[1] || "";
+    const site = firm && /^\/company\/[^/]+/.exec(new URL(firm.getAttribute("href"), location.href).pathname);
+    // Where the post points: a job on LinkedIn, or a page elsewhere.
+    const links = [...el.querySelectorAll("a[href]")].map((a) => a.href).filter((h) => {
+      const u = new URL(h, location.href);
+      return /^https?:$/.test(u.protocol) && (!/(^|\.)linkedin\.com$/.test(u.hostname) || /^\/jobs\/view\//.test(u.pathname));
+    });
+    posts.push({ kind: "post", links: [...new Set(links)].slice(0, 5), companyPage: site ? `https://www.linkedin.com${site[0]}/about/` : "", url: urn ? `https://www.linkedin.com/feed/update/${urn[0]}/` : `https://www.linkedin.com/feed/?post=${hash}`,
+      title: (named ? named[1] : hit).replace(/#/g, "").trim().slice(0, 120), company: employer.trim(), location: "", description: all.slice(0, 6000),
       people: who ? [{ name: tidyName(lines(who)[0]), role: (lines(who)[1] || "").slice(0, 160), url: profile(who) }] : [], emails: emails(all) });
   }
   return posts.length ? { kind: "posts", posts } : null;

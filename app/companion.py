@@ -4,13 +4,14 @@ The extension reads what is on the person's screen and sends it here (extension/
 turned on sending: then an email goes out from here, and a LinkedIn message from the extension (extension/linkedin_send.js), within the limits
 below. The contract is docs/companion.md.
 """
+import html
 import json
 import re
 import time
 from email.message import EmailMessage
 from urllib.parse import urlsplit
 
-from . import ai, core, skills, sources, writer
+from . import ai, core, skills, sources, trail, writer
 from .core import Refused
 from .db import now, url_key
 
@@ -30,6 +31,7 @@ FIT = f"""You judge how good a job is for one person, from 0 to 100.
 {writer.TRUTH}
 Weigh whether the work is what they look for, whether the FACTS show what the post requires, and whether the level, language and place allow them.
 80 or more means: they should apply today. Below 50 means: not worth their time.
+"opening" is false when the post doesn't offer work: somebody looking for a job, an advert for a course or a service, or general news.
 "why" is one plain sentence of at most 25 words that names the strongest reason for and, if there is one, against. Speak to the person as "you"."""
 
 REACH = f"""You write the person's own short message to somebody who is hiring for a job, in the first person.
@@ -105,7 +107,8 @@ def contacts(app, job_id):
         for who, at in (entry.get("sent") or {}).items():
             sent[who] = max(at, sent.get(who, ""))
     return {"people": [{**p, "contacted": sent.get(p["url"], "")} for p in mine["people"]],
-            "emails": [{"address": e, "contacted": sent.get(e, "")} for e in mine["emails"]]}
+            "emails": [{"address": e, "contacted": sent.get(e, ""), **({"site": mine["sites"][e]} if e in mine.get("sites", {}) else {}),
+                        **({"manual": True} if e in mine.get("manual", []) else {})} for e in mine["emails"]]}
 
 
 def _remember(app, job_id, people, emails):
@@ -149,7 +152,7 @@ def fit(app, body):
         app.store.put("companion_reads", {"day": today, "n": count + 1})
     prefs = profile["preferences"]
     wants = "; ".join(f"{k.replace('_', ' ')}: {', '.join(prefs[k])}" for k in ("titles", "job_types", "regions", "exclude") if prefs.get(k))
-    ask = {"system": FIT, "schema": writer._object(fit={"type": "integer"}, why=writer.TEXT),
+    ask = {"system": FIT, "schema": writer._object(fit={"type": "integer"}, why=writer.TEXT, opening={"type": "boolean"}),
            "prompt": f"FACTS:\n{writer.facts(profile)}\n\nLOOKING FOR: {wants or 'not said'}\n\nJOB POST:\nPlace: {job['location'] or 'not said'}\n{writer.post(job)}"}
     return {"task": ai.add(app, "fit", by, _cheap(ask, by))}
 
@@ -161,7 +164,9 @@ def _cheap(ask, by):
 def read_fit(text):
     data = writer.parse(text) or {}
     value, why = data.get("fit"), _text(writer.tidy(str(data.get("why") or "")), 240)
-    return {"fit": max(0, min(100, value)), "why": why} if type(value) is int else None
+    if type(value) is not int:
+        return None
+    return {"fit": max(0, min(100, value)), "why": why, **({"opening": False} if data.get("opening") is False else {})}
 
 
 # ---------- keeping ----------
@@ -172,6 +177,78 @@ def keep(app, body):
     got = app.add_manual(dict(job, source="Saved by you from LinkedIn"), "Saved by you from LinkedIn")
     _remember(app, got["id"], _people(body.get("people")), _emails(body.get("emails")))
     return {"job_id": got["id"], "new": got["new"], **contacts(app, got["id"])}
+
+
+# ---------- the employer's address ----------
+
+HIRING_BOX = re.compile(r"(careers?|jobs?|hr|rh|recruit\w*|recrutement|talent\w*|hiring|apply|join(us)?|emplois?|candidatures?)([._+-].*)?", re.I)
+GENERAL_BOX = re.compile(r"(contact|info|hello|hi|team|bonjour)", re.I)
+CONTACT = re.compile(r"\b(contact( us)?|nous contacter|about( us)?)\b", re.I)
+NOT_SITES = ("linkedin.com", "lnkd.in", "bit.ly", "tinyurl.com", "forms.gle", "google.com", "youtube.com", "facebook.com", "instagram.com", "x.com", "twitter.com",
+             "greenhouse.io", "lever.co", "ashbyhq.com", "workable.com", "myworkdayjobs.com", "smartrecruiters.com", "indeed.com")
+LOOK_PAGES, LOOK_SECONDS = 4, 12
+
+
+def _domain(host):
+    """example.co.uk of jobs.example.co.uk, near enough to tell one firm's addresses from another's."""
+    parts = host.lower().split(".")
+    keep = 3 if len(parts) > 2 and len(parts[-1]) == 2 and len(parts[-2]) <= 3 else 2
+    return ".".join(parts[-keep:])
+
+
+def website(value):
+    """A company's own website that may be read, or None. Shorteners, form hosts and job systems aren't anybody's own."""
+    url = trail.safe(str(value or "")[:500])
+    host = urlsplit(url).hostname if url else ""
+    return url if url and _domain(host) not in NOT_SITES else None
+
+
+def addresses_on(start):
+    """[(address, general)] that a company publishes for applicants, from a few of its own pages. Hiring ones first."""
+    todo, done, found, end = [start], set(), {}, time.monotonic() + LOOK_SECONDS
+    own = _domain(urlsplit(start).hostname)
+    while todo and len(done) < LOOK_PAGES and time.monotonic() < end:
+        url = todo.pop(0)
+        if url in done:
+            continue
+        done.add(url)
+        try:
+            at, page = trail.read(url)  # respects robots.txt, and never reads a computer nearby
+        except (OSError, ValueError):
+            continue
+        for address in _emails(re.findall(r"[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", html.unescape(page))):
+            box, host = address.split("@")
+            if _domain(host) == own and (HIRING_BOX.fullmatch(box) or GENERAL_BOX.fullmatch(box)):
+                found.setdefault(address.lower(), not HIRING_BOX.fullmatch(box))
+        if found and not all(found.values()):
+            break
+        more = [(u, name) for u, name, _ in trail.links(page, at) if _domain(urlsplit(u).hostname) == own and len(name) < 60]
+        todo = [u for u, name in more if trail.CAREERS.search(name)][:2] + [u for u, name in more if CONTACT.search(name)][:1] + todo
+        if len(done) == 1:
+            todo.append(f"https://{urlsplit(start).hostname}/")
+    return sorted(found.items(), key=lambda x: x[1])[:3]
+
+
+def employer(app, body):
+    """Looks on the employer's own website for an address to write to about a kept job. website: one the person's screen showed."""
+    job = app.need(body.get("job_id") or 0)
+    links = body.get("links") if isinstance(body.get("links"), list) else []
+    start = next(filter(None, map(website, [body.get("website"), *links[:5]])), None)
+    if not start:
+        return {"searched": "", **contacts(app, job["id"])}
+    found = addresses_on(start)
+    site = urlsplit(start).hostname
+    if found:
+        with app.store.lock:
+            book = _book(app)
+            mine = book.get(str(job["id"])) or {"people": [], "emails": [], "sent": {}}
+            new = [(a, general) for a, general in found if a not in mine["emails"]]
+            mine["emails"] = (mine["emails"] + [a for a, _ in new])[:10]
+            mine["sites"] = {**mine.get("sites", {}), **{a: site for a, _ in new}}
+            # A general mailbox is only ever written to by the person.
+            mine["manual"] = mine.get("manual", []) + [a for a, general in new if general]
+            app.store.put(KEY, {**book, str(job["id"]): mine})
+    return {"searched": site, **contacts(app, job["id"])}
 
 
 # ---------- messages ----------
@@ -362,6 +439,8 @@ def claim(app, body):
             raise Refused("Sending by itself is off", 409)
         book = _book(app)
         mine = book[str(job["id"])]
+        if key in mine.get("manual", []):
+            raise Refused(f"{name} is a general mailbox. Write to it yourself", 409)
         if any(key in (entry.get("sent") or {}) for entry in book.values()):
             raise Refused(f"{name} was already written to", 409)
         if mine.get("sent") or mine.get("tried"):
@@ -431,7 +510,7 @@ def send_email(app, body):
 
 
 ROUTES = {"see": see, "fit": fit, "keep": keep, "draft": draft, "sent": sent, "options": options, "mail": mail_setup, "claim": claim,
-          "report": report, "email": send_email}
+          "report": report, "email": send_email, "employer": employer}
 
 
 def api(app, method, path, body):

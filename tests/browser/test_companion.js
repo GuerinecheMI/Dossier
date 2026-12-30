@@ -39,7 +39,7 @@ async function until(check, limit, what) {
       const url = new URL(route.request().url());
       if (url.pathname === "/sent-log") { delivered.push(route.request().postDataJSON()); return route.fulfill({ body: "ok" }); }
       asked.push(url.pathname);
-      const name = url.pathname.startsWith("/jobs/") ? "job" : url.pathname.startsWith("/feed") ? "feed" : url.pathname.startsWith("/in/") ? "profile" : "";
+      const name = url.pathname.startsWith("/jobs/") ? "job" : url.pathname.startsWith("/feed") ? "feed" : url.pathname.startsWith("/in/") ? "profile" : url.pathname.endsWith("/about/") ? "about" : "";
       return route.fulfill({ contentType: "text/html; charset=utf-8", body: name ? PAGE(name) : "<p>Nothing</p>" });
     });
     if (full) await popup.reload();
@@ -60,7 +60,7 @@ async function until(check, limit, what) {
     // In a browser the panel sits beside the tab. Here it is a tab itself, so "the tab in front" is the LinkedIn one.
     await panel.addInitScript(() => {
       const query = chrome.tabs.query.bind(chrome.tabs);
-      chrome.tabs.query = async (q) => (q.active ? (await query({})).filter((t) => /^https:\/\/www\.linkedin\.com\/(jobs|feed|in)/.test(t.url) && !t.url.includes("sara-example/?")).slice(0, 1) : query(q));
+      chrome.tabs.query = async (q) => (q.active ? (await query({})).filter((t) => /^https:\/\/www\.linkedin\.com\/(jobs|feed|in|company)/.test(t.url) && !t.url.includes("sara-example/?")).slice(0, 1) : query(q));
     });
     await panel.setViewportSize({ width: 380, height: 900 });
     await panel.goto(`chrome-extension://${extensionId}/companion.html`);
@@ -96,7 +96,18 @@ async function until(check, limit, what) {
     await panel.locator("#seen li", { hasText: "Junior Network Engineer" }).waitFor({ timeout: 30000 });
     await sleep(3500);
     const listed = await panel.locator("#seen li").allInnerTexts();
-    assert.strictEqual(listed.length, 2, listed.join(" | "));
+    assert.strictEqual(listed.length, 3, listed.join(" | "));
+    assert(listed.some((t) => t.includes("Network Technician") && t.includes("Northwind")), "said in ordinary words");
+    assert(!listed.join().includes("Job Seeker"), "somebody looking for work is not an opening");
+    await panel.locator("#spotted", { hasText: "Job opening in your feed" }).waitFor();
+    await shot("spotted");
+    // What the reader takes from a company's post and its About page.
+    const read = async () => { await linkedin.addScriptTag({ path: path.join(ROOT, "extension", "linkedin.js") }); return linkedin.evaluate(() => readLinkedIn()); };
+    const firm = (await read()).posts.find((p) => p.company === "Northwind Telecom");
+    assert.deepStrictEqual([firm.companyPage, firm.links], ["https://www.linkedin.com/company/northwind/about/", ["https://northwind.example/jobs/technician"]]);
+    await linkedin.goto(firm.companyPage);
+    assert.deepStrictEqual(await read(), { kind: "company", name: "Northwind Telecom", website: "https://northwind.example/" });
+    await linkedin.goto("https://www.linkedin.com/feed/");
     assert(!listed.join().includes("chef"), "a post below the screen isn't read");
     await panel.locator("#seen li button", { hasText: "Junior Network Engineer" }).click();
     await shot("feed");
@@ -170,7 +181,7 @@ async function until(check, limit, what) {
     await shot("sending");
 
     assert.deepStrictEqual(errors, []);
-    assert.deepStrictEqual(asked.filter((p) => !/^\/(jobs\/view\/123456\/|feed\/|in\/sara-example\/|favicon\.ico)$/.test(p)), [], "the companion never asks LinkedIn for anything");
+    assert.deepStrictEqual(asked.filter((p) => !/^\/(jobs\/view\/123456\/|feed\/|company\/northwind\/about\/|in\/sara-example\/|favicon\.ico)$/.test(p)), [], "the companion never asks LinkedIn for anything");
     console.log(`ok - the companion (${full ? "full extension" : "with the program"})`);
   } finally {
     if (browser) await browser.close().catch(() => {});

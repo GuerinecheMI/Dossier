@@ -24,7 +24,7 @@ async function call(path, body) {
 const ai = (task) => DossierAI.run(task, (path, body) => call(`ai/${path}`, body));
 const element = (tag, text, more = {}) => Object.assign(document.createElement(tag), { textContent: text, ...more });
 const verdict = (job) => job.fit ?? job.score;
-const worth = (job) => !job.blocked && verdict(job) >= liked;
+const worth = (job) => !job.blocked && job.opening !== false && verdict(job) >= liked;
 
 // ---------- looking ----------
 async function look() {
@@ -38,6 +38,7 @@ async function look() {
   if (now !== last) { last = now; return; }
   if (!got) { $("watch").textContent = "Nothing to rate on this page."; return; }
   if (got.kind === "person") return offer(got);
+  if (got.kind === "company") return aboutPage(got);
   offered = "";
   $("watch").textContent = "";
   for (const job of got.kind === "posts" ? got.posts : [got]) await consider(job, got.kind === "job");
@@ -54,7 +55,10 @@ async function consider(job, inFront) {
     if (moved || !open) display(known);
     await judge(job, known);
     if (worth(known) && !known.job_id) await keep(known);
-    if (worth(known)) queue(known);
+    if (worth(known)) {
+      if (job.kind === "post") { spotted(known); await lookUp(known); }
+      queue(known);
+    }
     listSeen();
     if (open === known) display(known);
     return;
@@ -99,11 +103,39 @@ function display(job) {
   const people = job.people || [], emails = (job.emails || []).map((e) => (typeof e === "string" ? { address: e } : e));
   const rows = [
     ...people.map((p) => row(p.name, p.role, p.contacted, "Write a message", { url: p.url }, p.name)),
-    ...emails.map((e) => row(e.address, "Address in the post", e.contacted, "Write an email", { email: e.address }, e.address)),
+    ...emails.map((e) => row(e.address, e.site ? `Address on ${e.site}` : "Address in the post", e.contacted, "Write an email", { email: e.address }, e.address)),
   ];
   $("people").replaceChildren(...rows);
   $("noteam").hidden = rows.length > 0;
   $("search").hidden = !job.company;
+  $("goto").hidden = job.kind !== "post";
+  $("employer").hidden = emails.length > 0 || job.kind !== "post" || (!job.company && !job.links?.length);
+  $("searched").textContent = job.searched === undefined ? "" : emails.length ? "" : job.searched ? `No address for applicants on ${job.searched}.` : "";
+}
+
+// ---------- openings spotted in the feed ----------
+const target = (job) => job.links?.[0] || job.url;
+function spotted(job) {
+  const b = $("spotted");
+  b.hidden = false;
+  $("spottedwhat").textContent = `Job opening in your feed: ${job.title}${job.company ? ` at ${job.company}` : ""}`;
+  b.dataset.url = job.url;
+  chrome.notifications?.create(`opening ${target(job)}`, { type: "basic", iconUrl: "icon.png", title: "Job opening spotted",
+    message: `${job.title}${job.company ? ` at ${job.company}` : ""}. Click to go to it.` });
+}
+chrome.notifications?.onClicked.addListener((id) => {
+  if (!id.startsWith("opening ")) return;
+  chrome.tabs.create({ url: id.slice(8) });
+  chrome.notifications.clear(id);
+});
+
+// An address for applicants, from the employer's own website when the post or their About page names it.
+async function lookUp(job, website = "") {
+  if (!job.job_id || (job.emails || []).length || (!website && !job.links?.length)) return;
+  try {
+    Object.assign(job, await call("companion/employer", { job_id: job.job_id, website, links: job.links }));
+    if (open === job) display(job);
+  } catch (e) { say(e.message); }
 }
 
 function row(name, role, contacted, label, who, shown) {
@@ -141,6 +173,19 @@ function offer(person) {
     try { await keep(job); $("watch").textContent = ""; offered = ""; } catch (e) { say(e.message); }
   });
   $("watch").append(b);
+}
+
+// On a company's About page: if it's the employer of the job shown, look on their website.
+const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+let asked = "";
+async function aboutPage(page) {
+  const job = open;
+  if (!job?.job_id || !job.company || asked === `${job.job_id} ${page.website}`) return;
+  const [a, b] = [bare(job.company), bare(page.name)];
+  if (!a || !b || !(a.includes(b) || b.includes(a))) return;
+  asked = `${job.job_id} ${page.website}`;
+  await lookUp(job, page.website);
+  queue(job);
 }
 
 // ---------- writing ----------
@@ -197,6 +242,18 @@ on("done", async () => {
   display(job);
 });
 on("keep", () => keep(open));
+on("goto", () => chrome.tabs.create({ url: target(open) }));
+on("spottedgo", () => { const job = seen.get($("spotted").dataset.url); $("spotted").hidden = true; display(job); return chrome.tabs.create({ url: target(job) }); });
+on("spottedno", () => ($("spotted").hidden = true));
+// Their website if the post links it, else their About page on LinkedIn, which the panel reads once the person is there.
+on("employer", async () => {
+  const job = open;
+  if (!job.job_id) await keep(job);
+  await lookUp(job);
+  if ((job.emails || []).length) return;
+  await chrome.tabs.create({ url: job.companyPage || `https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(job.company)}` });
+  say("Open their About page. I'll look on the website named there.");
+});
 on("search", () => chrome.tabs.create({ url: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${open.company} recruiter`)}` }));
 
 // ---------- sending by itself ----------
@@ -206,7 +263,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function queue(job) {
   if (!job.job_id || queued.has(job.job_id) || (!auto.linkedin && !auto.email)) return;
-  const people = job.people || [], emails = (job.emails || []).filter((e) => typeof e !== "string");
+  const people = job.people || [], emails = (job.emails || []).filter((e) => typeof e !== "string" && !e.manual);
   if ([...people, ...emails].some((x) => x.contacted)) return; // one message for each job
   const who = auto.linkedin && people[0] ? { url: people[0].url } : auto.email && emails[0] ? { email: emails[0].address } : null;
   if (!who) return;

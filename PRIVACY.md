@@ -24,6 +24,7 @@ Settings has a backup, and a button that deletes everything.
 | Your GitHub name | GitHub | When you import from GitHub |
 | Your application: name, contact details, resume, letter and answers | The employer's application form | When you submit it, or when auto-apply does after you turned it on |
 | The message, your name and your resume | The person you write to, through your own email provider or LinkedIn | Only when you turned on sending by itself |
+| Requests for up to four public pages | An employer's own website, named in a post or on their LinkedIn page | With the companion on, to find an address for applicants |
 | A LinkedIn job post on your screen and your profile without name, email, phone and links, never the names of the people hiring | The AI you chose | Only with the companion turned on and an AI chosen |
 | The job post, the question and your profile without name, email, phone and links | The AI company, or your own Cloudflare account | Only if you chose an online AI |
 | A request for the model file | Hugging Face | Only when you press Download |

@@ -23,11 +23,19 @@
 
 <div id="app" hidden>
   <p id="watch" role="status"></p>
+  <section id="spotted" hidden>
+    <p id="spottedwhat" role="status"></p>
+    <button id="spottedgo" class="main">Go to it</button>
+    <button id="spottedno">Not now</button>
+  </section>
   <article id="job" hidden>
     <div class="head"><span id="score"></span><div><h2 id="title"></h2><p id="where"></p></div></div>
     <p id="why"></p>
     <ul id="reasons"></ul>
     <button id="keep">Keep this job</button>
+    <button id="goto" hidden>Go to the job</button>
+    <button id="employer" hidden>Find their email</button>
+    <p id="searched"></p>
     <div id="team" hidden>
       <h3>Who is hiring</h3>
       <ul id="people"></ul>

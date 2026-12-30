@@ -5,7 +5,7 @@ import threading
 import unittest
 from unittest import mock
 
-from app import ai, companion
+from app import ai, companion, trail
 from tests.test_apply import Base
 
 POST = {"url": "https://www.linkedin.com/jobs/view/123/", "title": "Network Engineer", "company": "Northwind Telecom", "location": "Worldwide",
@@ -173,6 +173,33 @@ class Companion(Base):
         self.assertEqual(len(sent), 1)
         self.assertEqual((sent[0]["From"], sent[0]["To"]), ("me@gmail.com", "jobs1@company.example"))
         self.assertEqual([a.get_filename() for a in sent[0].iter_attachments()], ["cv.pdf"])
+
+    def test_the_employers_address_comes_from_their_own_site(self):
+        pages = {"https://northwind.example/jobs/technician": '<a href="/careers">Careers</a> <a href="/contact">Contact us</a> privacy@northwind.example someone@elsewhere.example',
+                 "https://northwind.example/careers": "Write to careers@northwind.example", "https://northwind.example/contact": "info@northwind.example",
+                 "https://general.example/": "hello@general.example"}
+
+        def read(url):
+            if url not in pages:
+                raise OSError("404")
+            return url, pages[url]
+        job_id = self.good("keep", {**POST, "people": [], "emails": []})["job_id"]
+        with mock.patch.object(trail, "read", read):
+            out = self.good("employer", {"job_id": job_id, "links": ["https://lnkd.in/abc", "https://northwind.example/jobs/technician"]})
+            self.assertEqual(out["searched"], "northwind.example")
+            self.assertEqual(out["emails"], [{"address": "careers@northwind.example", "contacted": "", "site": "northwind.example"}])
+            other = self.job_with_people(7)["job_id"]
+            general = self.good("employer", {"job_id": other, "website": "https://general.example/"})["emails"][-1]
+        self.assertTrue(general["manual"])
+        self.good("options", {"email": True})
+        self.assertEqual(self.post("claim", {"job_id": other, "email": "hello@general.example"})[0], 409)
+
+    def test_only_a_companys_own_website_is_read(self):
+        for url in ("https://lnkd.in/x", "https://boards.greenhouse.io/a/jobs/1", "https://127.0.0.1/", "http://localhost/", "file:///etc/passwd", "https://www.linkedin.com/company/x"):
+            self.assertIsNone(companion.website(url), url)
+
+    def test_the_ai_can_say_it_is_no_opening(self):
+        self.assertEqual(companion.read_fit('{"fit": 80, "why": "x", "opening": false}')["opening"], False)
 
     def test_email_over_a_real_mail_connection(self):
         got = []
