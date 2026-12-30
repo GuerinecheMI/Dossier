@@ -70,6 +70,14 @@ on("cv", async () => {
   }
   await chrome.tabs.create({ url: chrome.runtime.getURL("cv.html") + (q.size ? "?" + q : "") });
 });
+// The side panel has to be asked for straight from the click, so the window is looked up beforehand.
+let windowId;
+chrome.windows.getCurrent().then((w) => (windowId = w.id));
+on("companion", async () => {
+  if (!chrome.sidePanel) return say("This browser has no side panel");
+  await chrome.sidePanel.open({ windowId });
+  window.close();
+});
 // Other sites need the browser's permission, which only a click here can ask for.
 const EVERYWHERE = { origins: ["https://*/*"] };
 async function showOthers() {

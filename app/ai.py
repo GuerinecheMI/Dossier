@@ -178,7 +178,7 @@ def complete(app, who, task):
             return str((reply.get("message") or {}).get("content") or "")
         if who == "relay":
             return _relay(_keys(app.store).get(who, ""), ai["relay"], {k: task[k] for k in ("system", "prompt", "schema")})
-        return {"openai": _openai, "anthropic": _anthropic}[who](_keys(app.store).get(who, ""), ai["models"][who], task)
+        return {"openai": _openai, "anthropic": _anthropic}[who](_keys(app.store).get(who, ""), task.get("model") or ai["models"][who], task)
     except urllib.error.HTTPError as e:
         raise Refused(_why(who, e) if who in NAMES else f"Ollama couldn't do it ({e.code}). Check the model's name in Settings", 502)
     except (OSError, ValueError) as e:
@@ -293,6 +293,11 @@ def _job(app, task):
     return app.need(task["job_id"])
 
 
+def _companion():
+    from . import companion  # it uses this file, so it is only fetched when needed
+    return companion
+
+
 def _keep_letter(app, task, letter, wrong):
     if wrong:
         raise Refused("The AI kept adding things your profile doesn't say, so your letter is unchanged: " + ", ".join(wrong[:5]), 422)
@@ -334,10 +339,13 @@ READ = {
     "cv": lambda app, task, r: writer.read_cv(r, _job(app, task), app.profile, task["lines"]),
     "answer": lambda app, task, r: writer.read_answer(r, task["q"], _job(app, task), app.profile),
     "fields": lambda app, task, r: (writer.read_fields(r, task["labels"]), []),
+    "fit": lambda app, task, r: (_companion().read_fit(r), [] if _companion().read_fit(r) else ["the reply couldn't be read"]),
+    "reach": lambda app, task, r: _companion().read_reach(app, task, r),
     "button": lambda app, task, r: (writer.read_button(r, task["texts"]), []),
 }
 KEEP_IT = {"test": lambda app, task, r, wrong: {"ok": not wrong}, "letter": _keep_letter, "cv": _keep_cv, "answer": _keep_answer,
-           "fields": _keep_fields, "button": lambda app, task, r, wrong: {"text": r}}
+           "fields": _keep_fields, "button": lambda app, task, r, wrong: {"text": r},
+           "fit": lambda app, task, r, wrong: r or {}, "reach": lambda app, task, r, wrong: _companion().keep_reach(app, task, r, wrong)}
 
 
 def api(app, method, path, body):
