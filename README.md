@@ -48,7 +48,7 @@ Dossier is in beta. The current version is 0.3. Please read this before you rely
 
 ## Install
 
-There are two ways, with the same screens and the same results. A backup from one can be restored in the other.
+There are two ways, with the same screens and the same results. A backup from one can be restored in the other. If you use Claude, there is a third: the [Claude skill](#claude-skill).
 
 | | Full extension | App |
 |---|---|---|
@@ -89,6 +89,12 @@ That's all. To have forms filled in inside your everyday browser instead, open S
 To look around first with invented data, run `python tests/demo.py`.
 
 [Using Dossier](docs/using-dossier.md) explains every screen.
+
+### Claude skill
+
+If you have a [Claude](https://claude.com) account, Claude can do the search with you, in a conversation. It uses Dossier's job search, scores, resumes and fact checks, and does the reading and writing itself. With a browser that Claude can use, it also fills in the forms, and sends one only after your yes.
+
+Get the ZIP named `dossier-skill` from the [releases](https://github.com/GuerinecheMI/Dossier/releases), or make it with `python tools/build_skill.py`, and upload it to Claude as a skill. The steps, and what each Claude plan can do, are in [docs/skill.md](docs/skill.md).
 
 ## Filling in forms
 
@@ -145,6 +151,7 @@ Contributions are welcome, and small ones count: a careers page that isn't read,
 | [Finding forms](docs/finding-forms.md) | From a listing to its form, and how that is measured |
 | [AI](docs/ai.md) | The choices, the guidelines and the checks |
 | [Resumes](docs/resumes.md) | Resumes and job matching |
+| [The Claude skill](docs/skill.md) | Using Dossier inside Claude, and how the skill is made |
 | [Interface](docs/interface.md) | Screens, routes and the look |
 
 ## License

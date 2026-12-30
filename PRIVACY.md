@@ -26,6 +26,10 @@ Settings has a backup, and a button that deletes everything.
 
 AI that runs on your computer (Chrome's, the downloaded model, Ollama) sends nothing out.
 
+## The Claude skill
+
+With the [skill](docs/skill.md), Claude does the work, so your profile, the job posts, your answers and what is on the forms go to Anthropic as part of your conversation, under your Claude account's settings. Unlike with the other AI choices, that includes your name, email and phone, because Claude types them into the forms. The skill's own program sends nothing about you except what the table says about job lists.
+
 ## Dossier's own window
 
 It is the Chrome or Edge on your computer, so that browser's own maker may receive what it always does, such as update checks. Dossier turns its sync off.

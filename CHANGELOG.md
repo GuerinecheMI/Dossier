@@ -1,5 +1,9 @@
 # Changelog
 
+## Not released yet
+
+- Dossier as a skill for Claude: it finds and scores jobs, tailors resumes and letters, and fills in forms in a browser that Claude can use, with the same job search and fact checks as the app. See [docs/skill.md](docs/skill.md).
+
 ## 0.3 beta, 29 December 2026
 
 - Dossier finds companies by itself. A database of careers pages updates itself on GitHub every day, your copy downloads it once a day and reads the pages that suit you, and it learns more from your own searches. The list of companies kept by hand is gone.

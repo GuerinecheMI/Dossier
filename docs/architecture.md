@@ -52,6 +52,7 @@ flowchart LR
 | `extension/cv/` | Makes a profile from GitHub, LinkedIn's PDF or an old resume. Shared with the interface |
 | `extension/ai/` | The AI in the browser. `engine.js` is shared with the interface, `llama/` is wllama |
 | `relay/` | The optional Cloudflare relay |
+| `skill/`, `tools/build_skill.py` | Dossier as a skill for Claude. See [skill.md](skill.md) |
 | `tests/`, `tools/` | Tests, and scripts for maintainers |
 | `data/` | Your personal data. Never in git |
 
