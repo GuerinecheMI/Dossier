@@ -8,6 +8,7 @@ const { solo } = DossierLink; // the program runs inside this extension
 const HOSTS = ["boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io", "job-boards.eu.greenhouse.io", "job-boards.anz.greenhouse.io",
   "jobs.lever.co", "jobs.eu.lever.co", "jobs.ashbyhq.com", "apply.workable.com"];
 const LIMITS = { load: 30000, upload: 45000, options: 8000, outcome: 45000, fill: 240000, ai: 300000 };
+const MOST_GUESSES = 3; // on one form. More than that is quicker to answer than to check
 const EVERYWHERE = { origins: ["https://*/*"] }; // asked for in the popup, only for people who want other sites too
 // The same list as NEVER in app/apply.py.
 const NEVER = ["linkedin.com", "indeed.com", "glassdoor.com", "ziprecruiter.com", "monster.com", "facebook.com", "instagram.com", "google.com", "x.com",
@@ -731,10 +732,11 @@ async function assist(run) {
     const now = await page(run, "values");
     for (const [from, sure] of [[answer.values, true], [answer.guesses, false]]) {
       for (const [id, value] of Object.entries(from)) {
-        const f = known.get(id);
+        const f = known.get(id), ai = !sure && !!answer.drafted?.includes(id);
+        if (!sure && !ai && run.guess.filter((g) => !g.ai).length >= MOST_GUESSES) continue; // left to the person, like any other question
         if (!f || f.type === "file" || (now[id]?.length && run.again)) continue; // what the person typed stays
         const got = await fillOne(run, f, value).catch(() => null);
-        if (got != null && !sure) { run.guess.push({ id, label: f.label }); await page(run, "mark", id, "guess"); }
+        if (got != null && !sure) { run.guess.push({ id, label: f.label, value: [].concat(got).join(", ").slice(0, 6000), ai }); await page(run, "mark", id, "guess"); }
       }
     }
     await sleep(500);
@@ -795,6 +797,12 @@ async function onBar(tabId, what, id) {
   }
   if (!run) return;
   if (what === "reveal") return page(run, "reveal", id);
+  if (what === "keep" || what === "change") { // the person looked at a guess: it's right, or they change it on the page
+    run.guess = (run.guess || []).filter((g) => g.id !== id);
+    await leave(run);
+    await page(run, ...(what === "keep" ? ["mark", id, ""] : ["reveal", id]));
+    return bar(run);
+  }
   if (what === "fill") {
     run.again = true;
     try { await assist(run); } catch (e) { run.note = e.message; }

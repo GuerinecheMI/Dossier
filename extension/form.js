@@ -470,7 +470,7 @@
 
   // ---------- for a form that the person checks ----------
   // Marks a field until it's changed: "guess" was filled in but may be wrong, "open" is still theirs to fill in.
-  const LOOK = { guess: "3px solid #ffc800", open: "3px dashed #d4380d" };
+  const LOOK = { "": "", guess: "3px solid #ffc800", open: "3px dashed #d4380d" };
   const boxOf = (f) => (f.buttons ? f.els[0] : f.type === "radio" || f.type === "checkboxes" || f.type === "checkbox" ? f.els[0].closest("fieldset, [role=radiogroup], [role=group]") || up(f.els[0])
     : f.type === "combobox" ? control(f.els[0]) : f.type === "file" ? up(f.els[0]) : f.type === "select" ? dressed(f.els[0]) || f.els[0] : f.els[0]);
   function mark(id, kind) {

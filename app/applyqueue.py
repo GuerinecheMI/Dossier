@@ -544,7 +544,7 @@ def _assist(app, body):
         tasks = _tasks(app, row, job, fields, {q["question"]: q for q in plan["questions"]}, body.get("builtin"))
         if tasks:
             return {"tasks": tasks}
-    return {k: plan[k] for k in ("values", "files", "guesses")}
+    return {k: plan[k] for k in ("values", "files", "guesses", "drafted")}
 
 
 def _closed(app, body):
