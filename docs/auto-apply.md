@@ -24,9 +24,24 @@ pops up in Dossier. Open questions such as “Why us?” can be drafted by an AI
   - `assist` {job_id, run, fields, builtin, drafted} -> `{"values", "files", "guesses"}` or `{"tasks"}`. `assist_form` in `apply.py` uses the looser matching of `core.match_fields`
     for the guesses. Consent, permits, pay, private and secret matters are never guessed. It also works later on a form that is still open (Fill this page).
   - `result` with `needs_you`/`check` when the form is ready. `finished` when the site confirms it. `closed` when the tab goes first: that becomes `unsure`.
-  - `bar.js` draws the bar on the page. Yellow marks a guess, dashed red a required field that is empty.
+  - At most three guesses are filled in on one form (`MOST_GUESSES`), required fields first and the surest first. The other fields are left to the person. Answers an AI wrote (`drafted`) come on top of those.
+  - `bar.js` draws the bar on the page, and over the form a panel with each guess in full, to keep or change. Yellow marks a guess, orange with the tag “Needs you” a required field that is empty, until it holds something. “Show me” in the bar goes to the next one.
   - The page says `{dossier: "begin"}` when the person starts, so that the first form comes to the front. Otherwise a notification is shown.
 - **`send`**: everything else in this file. Stricter matching, and Dossier presses submit.
+
+## On a job's page: `spot.js` and the `here` route
+
+When the person opens a page with one job and an Apply button or a form, the extension shows a card with “Apply for me”, “Save job” and “Not now”.
+
+- It looks on the four application sites, and on any other site when the person allowed that in the popup. Never on the sites in `NEVER`, and never in the app's own browser.
+- On other sites the page needs the `JobPosting` mark for search engines, a form that asks for a resume, or an address that points at a job next to a single Apply button.
+- `/api/ext/apply/here` {title, company, url, location, job_type, posted, description, at} -> `{"show", "spot", "sent", "maybe", "ready", "score", "blocked", "send", "auto"}`. `at` is the address of the page. Nothing is kept.
+- The same with `begin: true` saves and approves the job, and answers `{"task"}` like `next`, or `{"tasks"}` with AI work to do first. It also works while auto-apply is off: the form is then
+  left to the person, as in `check`. Dossier presses submit only when auto-apply is on with mode `send`. `sure: true` is needed when a form for the job was open before (`maybe`), `asked: true` when `spot` is `off`.
+- The work happens in the person's own tab, which is never closed. A pointer (`pointer.js`) goes to each field before it is filled in, and the card has a Stop button.
+- When the person goes on to another page in that tab, the run ends as if the tab was closed.
+- `settings["apply"]["spot"]`: `show` (the default), `auto` or `off`. `auto` also starts by itself, 5 seconds after the card came up, for a match of `min_score` or more. Only on
+  the four application sites: any other page could pose as a job to collect somebody's details.
 
 ## Jobs from job boards: `app/finder.py`
 

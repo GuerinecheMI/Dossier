@@ -34,6 +34,8 @@ flowchart LR
 | `tools/find_companies.py`, `.github/workflows/companies.yml` | Make that database, every day on GitHub |
 | `app/reader.py` | Reads addresses politely: one request at a time for each site, half a second apart |
 | `app/skills.py` | The skills list, and reading what a post asks for |
+| `app/brief.py` | What a post says about pay, the work and what they ask for, for the job list and the Summary tab. No AI |
+| `app/complete.py` | What a profile needs before anything is sent, and a plain headline, summary and introduction |
 | `app/resume.py`, `app/pdf.py`, `app/docx.py` | A resume for each job. See [resumes.md](resumes.md) |
 | `app/apply.py`, `app/facts.py` | Which answer goes into which field. Plain functions |
 | `app/applyqueue.py` | The auto-apply queue, its limits and its off switch. See [auto-apply.md](auto-apply.md) |
@@ -44,7 +46,9 @@ flowchart LR
 | `app/desk.py` | What the interface needs: today, applications, bulk moves and undo |
 | `app/db.py`, `app/server.py` | Storage, backup and restore. The local web server, its routes and access checks |
 | `static/` | The interface. See [interface.md](interface.md) |
+| `app/companion.py`, `extension/linkedin.js`, `extension/companion.*` | The LinkedIn side panel. See [companion.md](companion.md) |
 | `extension/background.js` | Runs auto-apply |
+| `extension/spot.js`, `extension/pointer.js` | The card on a job's page that offers to apply, and the pointer that shows what Dossier fills in |
 | `extension/form.js`, `extension/page.js`, `extension/bar.js` | Read and fill a form, fill by hand, and the bar on a form you check |
 | `extension/link.js` | How the extension reaches the program: on this computer, or inside itself |
 | `extension/engine/` | Runs `app/` inside the full extension. See [full-extension.md](full-extension.md) |

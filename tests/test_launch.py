@@ -12,7 +12,7 @@ from app import applyqueue, launch  # noqa: E402
 from app.db import Store, now  # noqa: E402
 from app.server import clean_profile, make_server  # noqa: E402
 
-ME = clean_profile({"full_name": "Test Person", "email": "t@example.com", "country": "Portugal", "skills": ["Python", "Linux"],
+ME = clean_profile({"full_name": "Test Person", "email": "t@example.com", "country": "Portugal", "city": "Porto", "phone": "+351 1", "skills": ["Python", "Linux"],
                     "experience": [{"title": "Network Engineer", "place": "Example", "dates": "2020 to Present", "bullets": ["Ran networks"], "skills": ["Linux"]}],
                     "preferences": {"titles": ["Network Engineer"]}})
 

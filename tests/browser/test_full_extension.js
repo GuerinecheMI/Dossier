@@ -58,7 +58,7 @@ async function open(profile, change = () => {}) {
 }
 const folder = () => fs.mkdtempSync(path.join(temp, "x-"));
 
-const PERSON = { first_name: "Amina", last_name: "Test", full_name: "Amina Test", email: "amina@example.test", city: "Algiers", country: "Algeria", skills: ["Networking", "Python", "Linux"], preferences: { titles: ["Network technician"] } };
+const PERSON = { first_name: "Amina", last_name: "Test", full_name: "Amina Test", email: "amina@example.test", phone: "+213 555 00 00 00", education: [{ title: "Telecoms", place: "Test School" }], city: "Algiers", country: "Algeria", skills: ["Networking", "Python", "Linux"], preferences: { titles: ["Network technician"] } };
 const feeds = (on) => async (x) => { const { token, ...s } = await x.api("GET", "/api/settings"); await x.api("PUT", "/api/settings", { ...s, auto: false, feeds: Object.fromEntries(Object.keys(s.feeds).map((k) => [k, on.includes(k)])) }); };
 
 const cases = {

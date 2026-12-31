@@ -12,6 +12,8 @@ Dossier runs on your computer. The project has no server, no accounts and no ana
 
 Settings has a backup, and a button that deletes everything.
 
+- **People hiring for jobs you kept:** if you use the LinkedIn companion, their name, role, profile address or email address as shown on the page, and when you wrote to them. They are kept with your jobs, are part of a backup, and “Delete everything” removes them. If you set up email sending, your mailbox address and app password are kept too, never in a backup.
+
 ## What leaves your computer
 
 | What | To whom | When |
@@ -21,6 +23,9 @@ Settings has a backup, and a button that deletes everything.
 | Requests for public pages and logos | Companies whose jobs you have | While looking for application forms and logos |
 | Your GitHub name | GitHub | When you import from GitHub |
 | Your application: name, contact details, resume, letter and answers | The employer's application form | When you submit it, or when auto-apply does after you turned it on |
+| The message, your name and your resume | The person you write to, through your own email provider or LinkedIn | Only when you turned on sending by itself |
+| Requests for up to four public pages | An employer's own website, named in a post or on their LinkedIn page | With the companion on, to find an address for applicants |
+| A LinkedIn job post on your screen and your profile without name, email, phone and links, never the names of the people hiring | The AI you chose | Only with the companion turned on and an AI chosen |
 | The job post, the question and your profile without name, email, phone and links | The AI company, or your own Cloudflare account | Only if you chose an online AI |
 | A request for the model file | Hugging Face | Only when you press Download |
 
@@ -32,4 +37,4 @@ It is the Chrome or Edge on your computer, so that browser's own maker may recei
 
 ## The browser extension
 
-It reads and fills in pages on the supported application sites. It works on other sites only if you allow that in its popup. It talks to Dossier at `127.0.0.1:8765` with a pairing code, and to no server of ours. The full extension has the program inside, so it doesn't talk to `127.0.0.1` for that. It reads the job sites itself, without your cookies for them.
+It reads and fills in pages on the supported application sites. With the LinkedIn companion turned on, it also reads the LinkedIn page in front while the side panel is open. It works on other sites only if you allow that in its popup. On those sites it checks each page you open for a job with an Apply button or a form. What it finds goes only to Dossier on your computer, for the match, and is kept only when you press Apply for me or Save job, or when you let it start by itself. You can turn this off on the Auto-apply page. It talks to Dossier at `127.0.0.1:8765` with a pairing code, and to no server of ours. The full extension has the program inside, so it doesn't talk to `127.0.0.1` for that. It reads the job sites itself, without your cookies for them.

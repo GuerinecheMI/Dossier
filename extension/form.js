@@ -469,22 +469,74 @@
   const fileShown = (name) => all("input[type=file]").some((i) => i.files[0]?.name === name) || body().includes(clean(name));
 
   // ---------- for a form that the person checks ----------
-  // Marks a field until it's changed: "guess" was filled in but may be wrong, "open" is still theirs to fill in.
-  const LOOK = { guess: "3px solid #ffc800", open: "3px dashed #d4380d" };
+  // Marks a field in the page: "guess" was filled in but may be wrong, until it's changed. "open" is still theirs to fill in, and stays marked,
+  // with a tag above it, for as long as the field is empty.
+  const LOOK = { "": ["", ""], guess: ["3px solid #ffc800", ""], open: ["3px solid #ff5a1f", "0 0 0 9px rgb(255 90 31 / .2)"] };
   const boxOf = (f) => (f.buttons ? f.els[0] : f.type === "radio" || f.type === "checkboxes" || f.type === "checkbox" ? f.els[0].closest("fieldset, [role=radiogroup], [role=group]") || up(f.els[0])
     : f.type === "combobox" ? control(f.els[0]) : f.type === "file" ? up(f.els[0]) : f.type === "select" ? dressed(f.els[0]) || f.els[0] : f.els[0]);
+  const paint = (box, kind) => ["outline", "box-shadow", "outline-offset"].forEach((name, i) => box.style.setProperty(name, [...LOOK[kind], kind && "4px"][i], "important")); // some sites switch outlines off
+  const needed = new Map(); // the ids marked "open", each with its box, its tag and whether it's empty now
+  let layer = null, turn = 0, looked = 0;
   function mark(id, kind) {
     const f = found.get(id), box = f && boxOf(f);
     if (!box) return false;
-    box.style.outline = LOOK[kind]; box.style.outlineOffset = "2px";
-    for (const what of ["input", "change", "click"]) box.addEventListener(what, (e) => { if (e.isTrusted) box.style.outline = ""; });
+    needed.get(id)?.tag.remove(); needed.delete(id);
+    paint(box, kind);
+    if (kind === "guess") for (const what of ["input", "change", "click"]) box.addEventListener(what, (e) => { if (e.isTrusted && !needed.has(id)) paint(box, ""); });
+    if (kind !== "open") return true;
+    if (!layer) { // over the page, so that nothing in the page itself is moved or changed
+      const host = document.createElement("div");
+      host.style.cssText = "all: initial; position: fixed; left: 0; top: 0; z-index: 2147483645; pointer-events: none;";
+      host.dossier = true;
+      host.setAttribute("aria-hidden", "true"); // the bar says it in words
+      layer = host.attachShadow({ mode: "open" });
+      layer.innerHTML = `<style>.tag { position: fixed; left: 0; top: 0; padding: 2px 9px; border-radius: 5px; background: #c93a05; color: #fff; font: 600 13px/1.5 Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif; white-space: nowrap; }</style>`;
+      document.documentElement.append(host);
+    }
+    const tag = document.createElement("div");
+    tag.className = "tag"; tag.textContent = "Needs you";
+    layer.append(tag);
+    needed.set(id, { box, tag, empty: true });
+    if (!turn) turn = requestAnimationFrame(follow);
     return true;
   }
+  // Keeps the tags beside their fields while the page scrolls, and takes a mark off once the field holds something.
+  function follow(now) {
+    turn = 0;
+    if (now - looked > 700) {
+      looked = now; inside = null;
+      const held = values();
+      for (const [id, n] of needed) {
+        const empty = n.box.isConnected && !held[id]?.length;
+        if (empty !== n.empty) { n.empty = empty; paint(n.box, empty ? "open" : ""); }
+      }
+    }
+    for (const n of needed.values()) {
+      const r = n.box.getBoundingClientRect(), out = !n.empty || !r.width || r.bottom < 0 || r.top > innerHeight;
+      n.tag.style.display = out ? "none" : "";
+      if (out) continue;
+      const beside = r.right + 14 + n.tag.offsetWidth < document.documentElement.clientWidth; // above it, the tag would lie on the question
+      n.tag.style.transform = beside ? `translate(${r.right + 12}px, ${r.top - 4}px)` : `translate(${Math.max(4, r.right - n.tag.offsetWidth + 7)}px, ${r.top - 7 - n.tag.offsetHeight}px)`;
+    }
+    if (needed.size) turn = requestAnimationFrame(follow);
+  }
+  const left = () => [...needed].filter(([, n]) => n.empty).map(([id]) => id);
   function reveal(id) {
     const f = found.get(id), box = f && boxOf(f);
     if (!box) return;
     box.scrollIntoView({ block: "center", behavior: "smooth" });
     (f.buttons ? f.buttons[0] : f.els[0]).focus({ preventScroll: true });
+  }
+
+  // Brings a field, or the button that opens, continues or sends the form, into view and says where it is, for the pointer that
+  // shows the person what Dossier does (pointer.js).
+  function place(what) {
+    const f = found.get(what);
+    const el = f ? boxOf(f) : { apply: () => applies()[0], next: () => nextButtons()[0], submit: () => submitButtons()[0] }[what]?.();
+    if (!el) return null;
+    el.scrollIntoView({ block: "center", behavior: "instant" });
+    const r = el.getBoundingClientRect();
+    return r.width && r.height ? { x: r.left + Math.min(r.width / 2, 160), y: r.top + Math.min(r.height / 2, 60) } : null;
   }
 
   // ---------- state of the page ----------
@@ -574,6 +626,8 @@
   const EMBEDDED = /^https:\/\/((job-)?boards(\.eu)?\.greenhouse\.io\/embed\/job_app|jobs\.(lever\.co|ashbyhq\.com)\/)/;
   const clickable = () => all("a[href], button, [role=button], input[type=button], input[type=submit]").filter((b) => shown(b) && !ignored(b));
 
+  const applies = () => clickable().filter((b) => !b.getAttributeNames().some((n) => /sitekey/.test(n)) && APPLY.test(buttonText(b).replace(/[^\p{L}\p{N} ']+/gu, " ").trim()));
+
   // {url} to go to, {text} of the one button to press, {many: true} when it isn't clear which job one is for, or null.
   function way() {
     const frame = all("iframe").find((f) => EMBEDDED.test(f.src));
@@ -585,7 +639,7 @@
       if (doc && shown(f) && /^https:/.test(f.src) && doc.querySelector("input[type=file]") && doc.querySelector("input[type=email], input[name*=email i]")) return { url: f.src };
     }
     // A site that checks for robots behind its Apply button wants a person to press it.
-    const found = clickable().filter((b) => !b.getAttributeNames().some((n) => /sitekey/.test(n)) && APPLY.test(buttonText(b).replace(/[^\p{L}\p{N} ']+/gu, " ").trim()));
+    const found = applies();
     const links = [...new Set(found.filter((b) => b.tagName === "A" && /^https?:/.test(b.href) && b.href.split("#")[0] !== location.href.split("#")[0]).map((b) => b.href))];
     if (links.length === 1) return { url: links[0].replace(/^http:/, "https:") };
     if (links.length) { // a listing repeats its own Apply link, and related jobs have one each
@@ -663,6 +717,6 @@
   }
 
   // Each call from outside starts with a new look at the page's components.
-  const calls = { collect, openCombo, typeCombo, options, pickOption, closeCombo, fill, attach, values, busy, status, baseline, outcome, invalid, submit, next, way, texts, press, about, mark, reveal };
+  const calls = { collect, openCombo, typeCombo, options, pickOption, closeCombo, fill, attach, values, busy, status, baseline, outcome, invalid, submit, next, way, texts, press, about, mark, reveal, place, left };
   globalThis.DossierForm = Object.fromEntries(Object.entries(calls).map(([name, run]) => [name, (...args) => { inside = null; return run(...args); }]));
 })();

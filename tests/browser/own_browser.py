@@ -30,7 +30,7 @@ REPLIES = (("why do you want", "I like networks."), ("team", "Networks"), ("what
            ("european hours", "Yes"), ("remotely before", "Yes"), ("consent", "Yes"), ("years have you worked", "2"), ("level", "Junior"), ("hours a week", "Up to 20"),
            ("university", "Other - School Not Listed"), ("working from", "Algiers, Algeria"))
 PERSON = {"first_name": "Amina", "last_name": "Test", "full_name": "Amina Test", "email": "amina@example.test", "phone": "+213 555 00 00 00", "city": "Algiers", "country": "Algeria",
-          "linkedin": "https://www.linkedin.com/in/example", "skills": ["networking"]}
+          "linkedin": "https://www.linkedin.com/in/example", "skills": ["networking"], "education": [{"title": "Telecoms", "place": "Test School"}]}
 
 
 class Sites(ThreadingHTTPServer):

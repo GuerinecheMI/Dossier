@@ -397,14 +397,15 @@ def _pays(label, amount):
 def assist_form(fields, profile, answers, letter, job, resume, aliases=None, drafts=None, around=None):
     """The same for a form that the person checks and sends: nothing stops it, and there may be guesses, which get marked.
 
-    Returns {"values", "files", "guesses", "questions"}. Consent, permits, pay, private and secret matters are never guessed.
+    Returns {"values", "files", "guesses", "drafted", "questions"}. Guesses come best first, because only a few are used. "drafted" are
+    the fields whose guess is an answer that an AI wrote. Consent, permits, pay, private and secret matters are never guessed.
     """
     plan = plan_form(fields, profile, answers, letter, job, resume, aliases, drafts, around)
-    guesses, rest, places = {}, [], history.places(around or fields)
+    guesses, rest, places, drafted, rank = {}, [], history.places(around or fields), [], {}
     for f in fields:
         fid, label = str(f["id"]), clean_label(f.get("label"))
         if label in (aliases or {}) and fid in plan["values"]:  # an AI said what this field asks for, so the person should look
-            guesses[fid] = plan["values"].pop(fid)
+            guesses[fid], rank[fid] = plan["values"].pop(fid), 2
             continue
         if fid in plan["values"] or fid in plan["files"]:
             continue
@@ -424,14 +425,17 @@ def assist_form(fields, profile, answers, letter, job, resume, aliases=None, dra
         draft = (drafts or {}).get(plan["asked"].get(fid))
         if draft:
             guesses[fid] = draft["text"]
+            drafted.append(fid)
         else:
             rest.append({**f, "id": fid})
     found, _ = core.match_fields(rest, profile, answers, letter)
     for f in rest:
         value = found.get(f["id"])
         if value and (f.get("options") or typed(value, str(f.get("type")))):
-            guesses[f["id"]] = value
-    return {"values": plan["values"], "files": plan["files"], "guesses": guesses, "questions": plan["questions"], "written": plan["written"]}
+            guesses[f["id"]], rank[f["id"]] = value, 3
+    needed = {str(f["id"]) for f in fields if f.get("required")}
+    guesses = dict(sorted(guesses.items(), key=lambda g: (g[0] not in needed, rank.get(g[0], 1))))  # from the profile first, a loose likeness last
+    return {"values": plan["values"], "files": plan["files"], "guesses": guesses, "drafted": drafted, "questions": plan["questions"], "written": plan["written"]}
 
 
 def plan_form(fields, profile, answers, letter, job, resume, aliases=None, drafts=None, around=None):

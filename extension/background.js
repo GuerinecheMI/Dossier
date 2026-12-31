@@ -8,6 +8,7 @@ const { solo } = DossierLink; // the program runs inside this extension
 const HOSTS = ["boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io", "job-boards.eu.greenhouse.io", "job-boards.anz.greenhouse.io",
   "jobs.lever.co", "jobs.eu.lever.co", "jobs.ashbyhq.com", "apply.workable.com"];
 const LIMITS = { load: 30000, upload: 45000, options: 8000, outcome: 45000, fill: 240000, ai: 300000 };
+const MOST_GUESSES = 3; // on one form. More than that is quicker to answer than to check
 const EVERYWHERE = { origins: ["https://*/*"] }; // asked for in the popup, only for people who want other sites too
 // The same list as NEVER in app/apply.py.
 const NEVER = ["linkedin.com", "indeed.com", "glassdoor.com", "ziprecruiter.com", "monster.com", "facebook.com", "instagram.com", "google.com", "x.com",
@@ -161,9 +162,10 @@ async function getTab(run) {
 
 // Every step goes through here: the tab must still be on a supported site before anything is run in it, and on the
 // same posting before anything but looking is done.
-const LOOKING = ["status", "outcome", "way", "about", "reveal"];
+const LOOKING = ["status", "outcome", "way", "about", "reveal", "place"];
 async function page(run, name, ...args) {
   for (let attempt = 0; ; attempt++) {
+    if (halted === run.run && !run.asked) throw new Stop("error", HALTED);
     const tab = await getTab(run);
     const url = tab.url || tab.pendingUrl;
     if (!allowed(url, run)) throw new Stop("error", "The page moved to a site that auto-apply doesn't work on");
@@ -187,6 +189,34 @@ async function page(run, name, ...args) {
   }
 }
 
+// The person pressed Stop on the card. Once submit was allowed it's too late for that.
+const HALTED = "You stopped it";
+let halted = "";
+
+// ---------- working in front of the person ----------
+// What the card on the page says (spot.js), for a form that is filled in where the person can see it.
+async function card(run, state) {
+  if (!run.watch || run.tabId == null) return;
+  const target = { tabId: run.tabId };
+  try {
+    await chrome.scripting.executeScript({ target, files: ["spot.js"] });
+    await chrome.scripting.executeScript({ target, args: [state && { title: run.title, company: run.company, ...state }], func: (s) => { globalThis.DossierSpot.draw(s); if (!s?.working) globalThis.DossierPointer?.(); } });
+  } catch { /* the page is changing */ }
+}
+// Moves the pointer to a field or a button and gives the eye a moment. Only for show, so it never stops the work.
+async function glide(run, what) {
+  if (!run.watch) return;
+  if (halted === run.run && !run.asked) throw new Stop("error", HALTED);
+  try {
+    if (!(await chrome.tabs.get(run.tabId)).active) return;
+    const to = await page(run, "place", what), target = { tabId: run.tabId };
+    if (!to) return;
+    await chrome.scripting.executeScript({ target, files: ["pointer.js"] });
+    await chrome.scripting.executeScript({ target, args: [to], func: (at) => globalThis.DossierPointer(at) });
+    await sleep(420);
+  } catch (e) { if (e instanceof Stop) throw e; }
+}
+
 async function until(limit, check, pause = 400) {
   for (const end = Date.now() + limit; ; await sleep(pause)) {
     const got = await check();
@@ -200,7 +230,7 @@ async function load(run) {
   let last = -1, same = 0, ready = false;
   const s = await until(LIMITS.load, async () => {
     let now;
-    try { now = await page(run, "status"); } catch (e) { if (e instanceof Stop && e.reason === "tab_closed") throw e; return null; }
+    try { now = await page(run, "status"); } catch (e) { if (e instanceof Stop && (e.reason === "tab_closed" || e.detail === HALTED)) throw e; return null; }
     if (!now.ready) return null;
     ready = true;
     const complete = (await getTab(run)).status === "complete";
@@ -212,6 +242,7 @@ async function load(run) {
   const tab = await getTab(run);
   if (!allowed(tab.url || tab.pendingUrl, run)) throw new Stop("error", "The page moved to a site that auto-apply doesn't work on");
   if (!s) throw new Stop(ready ? "no_form" : "too_slow");
+  await card(run, { working: true, text: "Dossier is filling in this form." });
   return s;
 }
 
@@ -263,6 +294,7 @@ async function reach(run) {
     blocked(s);
     if (hop >= 4) throw new Stop("no_form");
     const way = await page(run, "way");
+    if (way && !way.many) await glide(run, "apply");
     if (way?.url && allowed(way.url, run)) {
       await chrome.tabs.update(run.tabId, { url: way.url });
       await sleep(1000);
@@ -390,6 +422,7 @@ const same = (field, got, want) => {
 };
 
 async function fillOne(run, field, value) {
+  await glide(run, field.id);
   if (field.type === "combobox") {
     const picks = [];
     for (const v of [].concat(value).map(String)) {
@@ -416,6 +449,7 @@ async function fillForm(run) {
       const next = !s.submit && !s.next && run.wide ? await buttonFor(run, "next") : "";
       if (s.submit || !(s.next || next)) break;
       await verify(run, fields, known, expected, attached);
+      if (!next) await glide(run, "next");
       if (++steps > 6 || !(next ? await press(run, "press", next) : await page(run, "next"))) throw new Stop("error", "Couldn't get to the next step of the form");
       await sleep(1500);
       known.clear(); expected.clear();
@@ -457,6 +491,7 @@ async function fillForm(run) {
           continue;
         }
       }
+      await glide(run, id);
       if (!(await page(run, "attach", id, files[kind]))) throw new Stop("error", `Couldn't attach the ${kind}`);
       attached[id] = files[kind].name;
       if (kind === "resume") run.resume = true;
@@ -530,6 +565,11 @@ async function checkLeft() {
     const { left = [] } = await chrome.storage.session.get("left"), done = new Set();
     for (const run of left) {
       let seen = null;
+      if (run.here && (await strayed(run))) {
+        try { if (run.check) await api("closed", ids(run)); } catch (e) { if (!e.status || e.status >= 500) continue; }
+        done.add(run.run);
+        continue;
+      }
       try { seen = await page(run, "outcome", run.before); } catch (e) {
         if (e instanceof Stop && e.reason === "tab_closed") {
           if (run.from != null && !run.got && (await chrome.tabs.get(run.from).catch(() => null))) { await leave(Object.assign(run, { tabId: run.from, from: null })); continue; }
@@ -560,7 +600,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, change) => {
   if (change.status !== "complete") return;
   const { left = [] } = await chrome.storage.session.get("left");
   const run = left.find((x) => x.tabId === tabId);
-  if (run) { await sleep(1500); if (run.check) { await arrived(run).catch(() => {}); await bar(run).catch(() => {}); } await checkLeft(); }
+  if (run) { await sleep(1500); if (run.check && !(run.here && (await strayed(run)))) { await arrived(run).catch(() => {}); await bar(run).catch(() => {}); } await checkLeft(); }
 });
 
 // Some sites let only a person through: a sign-in, a check for robots, an Apply button that opens a new tab. The person does
@@ -601,6 +641,7 @@ async function further(run) {
 }
 
 async function closeTab(run) {
+  if (run.here) return; // it is the person's own tab
   if (run.tabId != null) await chrome.tabs.remove(run.tabId).catch(() => {});
 }
 
@@ -610,15 +651,17 @@ async function end(run, result, reason = "", detail = "") {
   if (result === "applied") {
     await report({ ...ids(run), result, reason, detail });
     await closeTab(run);
+    await card(run, { text: "Sent. The site confirmed it." });
     await tell(run, "Application sent", "The site confirmed it.");
     await chrome.storage.session.set({ latest: `Sent: ${run.title}` });
     return badge();
   }
   await report({ ...ids(run), ...where(run), result, reason, detail, filled: !!run.filled });
   // Another site where nothing was filled in: an open tab would be no help, and there could be many.
-  if (run.wide && !run.touched && ["closed", "no_form", "error", "too_slow"].includes(reason)) { await closeTab(run); run.tabId = null; }
+  if (run.wide && !run.here && !run.touched && ["closed", "no_form", "error", "too_slow"].includes(reason)) { await closeTab(run); run.tabId = null; }
   if (run.tabId != null && run.before && !run.over) await leave(run);
-  const why = result === "unsure" ? "Submit was pressed but the site didn't confirm it. Check the open tab." : `${WHY[reason] || WHY.error} ${detail}`.trim();
+  const why = result === "unsure" ? "Submit was pressed but the site didn't confirm it. Check the open tab." : detail === HALTED ? "You stopped it. Nothing was sent." : `${WHY[reason] || WHY.error} ${detail}`.trim();
+  await card(run, { text: why });
   await attention(run, result === "unsure" ? "Check an application" : "An application needs you", why);
 }
 
@@ -636,6 +679,7 @@ async function send(run) {
   }
   run.granted = true;
   await save(run);
+  await glide(run, "submit").catch(() => {});
   try {
     if (!(await page(run, "submit"))) return end(run, "unsure", "error", "The submit button was gone when it was time to press it");
   } catch (e) {
@@ -681,16 +725,18 @@ async function assist(run) {
     for (const [id, kind] of Object.entries(answer.files)) {
       try {
         files[kind] ||= await api("file", { ...ids(run), kind });
+        await glide(run, id);
         if (await page(run, "attach", id, files[kind])) await uploadsDone(run);
-      } catch (e) { if (e.offline || (e instanceof Stop && e.reason === "tab_closed")) throw e; }
+      } catch (e) { if (e.offline || (e instanceof Stop && (e.reason === "tab_closed" || e.detail === HALTED))) throw e; }
     }
     const now = await page(run, "values");
     for (const [from, sure] of [[answer.values, true], [answer.guesses, false]]) {
       for (const [id, value] of Object.entries(from)) {
-        const f = known.get(id);
+        const f = known.get(id), ai = !sure && !!answer.drafted?.includes(id);
+        if (!sure && !ai && run.guess.filter((g) => !g.ai).length >= MOST_GUESSES) continue; // left to the person, like any other question
         if (!f || f.type === "file" || (now[id]?.length && run.again)) continue; // what the person typed stays
         const got = await fillOne(run, f, value).catch(() => null);
-        if (got != null && !sure) { run.guess.push({ id, label: f.label }); await page(run, "mark", id, "guess"); }
+        if (got != null && !sure) { run.guess.push({ id, label: f.label, value: [].concat(got).join(", ").slice(0, 6000), ai }); await page(run, "mark", id, "guess"); }
       }
     }
     await sleep(500);
@@ -708,6 +754,7 @@ async function assist(run) {
 // One application in check mode: opened, filled in, and left to the person.
 async function present(run) {
   run.check = true;
+  if ((await chrome.storage.session.get("front")).front && !run.here) { await bringUp(run.tabId); run.watch = true; } // the person asked for it just now, and sees it being filled in
   try {
     const first = run.wide ? await reach(run) : await load(run);
     if (first.closed) throw new Stop("closed");
@@ -717,7 +764,9 @@ async function present(run) {
     await assist(run);
   } catch (e) {
     if (e.offline || e.status || (e instanceof Stop && ["closed", "tab_closed"].includes(e.reason))) throw e;
-    run.note = e instanceof Stop && e.reason === "login" ? "This site wants an account first. Sign in and press its Apply button. Dossier fills in the form when it opens." : "Press this page's own Apply button. Dossier fills in the form when it opens.";
+    const stopped = e.detail === HALTED;
+    if (stopped) halted = "";
+    run.note = stopped ? "You stopped it. Fill this page goes on where it was." : e instanceof Stop && e.reason === "login" ? "This site wants an account first. Sign in and press its Apply button. Dossier fills in the form when it opens." : "Press this page's own Apply button. Dossier fills in the form when it opens.";
     run.before = await page(run, "baseline").catch(() => null);
     if (!run.before) throw e;
   }
@@ -727,8 +776,8 @@ async function present(run) {
   const { left = [], front } = await chrome.storage.session.get(["left", "front"]);
   await leave(run);
   await bar(run).catch(() => {});
-  if (front || !left.some((x) => x.check)) {
-    if (front) { await chrome.storage.session.set({ front: false }); await bringUp(run.tabId); } else await tell(run, "Ready for you to check", "The form is filled in. Check it and press submit.", run.tabId);
+  if (run.here || front || !left.some((x) => x.check)) {
+    if (run.here) { /* they are looking at it */ } else if (front) { await chrome.storage.session.set({ front: false }); await bringUp(run.tabId); } else await tell(run, "Ready for you to check", "The form is filled in. Check it and press submit.", run.tabId);
   }
   await setStatus({ text: "A form is ready for you to check" });
 }
@@ -748,6 +797,12 @@ async function onBar(tabId, what, id) {
   }
   if (!run) return;
   if (what === "reveal") return page(run, "reveal", id);
+  if (what === "keep" || what === "change") { // the person looked at a guess: it's right, or they change it on the page
+    run.guess = (run.guess || []).filter((g) => g.id !== id);
+    await leave(run);
+    await page(run, ...(what === "keep" ? ["mark", id, ""] : ["reveal", id]));
+    return bar(run);
+  }
   if (what === "fill") {
     run.again = true;
     try { await assist(run); } catch (e) { run.note = e.message; }
@@ -756,15 +811,17 @@ async function onBar(tabId, what, id) {
   }
 }
 
-async function apply(task) {
-  const run = { job_id: task.job_id, run: task.run, url: task.url, title: task.title || "Job", company: task.company || "", tabId: null, asked: false, granted: false, wide: task.other === true };
+// at: the tab the person started it in. Otherwise the form gets a tab of its own.
+async function apply(task, at = null) {
+  const run = { here: at != null, watch: at != null, job_id: task.job_id, run: task.run, url: task.url, title: task.title || "Job", company: task.company || "", tabId: null, asked: false, granted: false, wide: task.other === true };
   await save(run);
   await setStatus({ text: `Filling: ${run.title}${run.company ? `, ${run.company}` : ""}` });
   try {
     run.builtin = await DossierAI.ready();
     if (!allowed(run.url, run)) throw new Stop("error", "This address isn't a supported application form");
-    run.tabId = await openTab(run.url);
+    run.tabId = at ?? (await openTab(run.url));
     await save(run);
+    if (run.here) await start(run);
     if (task.check) return await present(run);
     const first = run.wide ? await reach(run) : await load(run);
     blocked(first);
@@ -775,6 +832,7 @@ async function apply(task) {
       await closeTab(run);
       run.tabId = null; // closed, so the notification has nowhere to lead
       await setStatus({ text: "Idle" });
+      if (at != null) { run.tabId = at; await card(run, { text: "The form asks things Dossier doesn't know yet. Answer them in Dossier, and it sends the application.", open: true }); }
       return await attention(run, "An application needs you", "Questions are waiting in Dossier.");
     }
     let s;
@@ -795,14 +853,17 @@ async function apply(task) {
     if (e instanceof Told) {
       await chrome.storage.session.remove("run");
       await setStatus({ text: "Idle" });
+      await card(run, { text: e.message, open: true });
       return attention(run, "An application needs you", e.message);
     }
     if (e instanceof Dropped) {
       await chrome.storage.session.remove("run");
       await closeTab(run);
+      await card(run, { text: `Stopped: ${e.message}` });
       return setStatus({ text: `Stopped: ${e.message}` });
     }
     if (run.granted) return end(run, "unsure", "error", e.message);
+    if (e.detail === HALTED) halted = "";
     // The person pressed submit in the tab, or a Next button did more than it said.
     const went = run.before && (await page(run, "outcome", run.before).catch(() => null));
     run.over = went?.result === "applied";
@@ -823,6 +884,7 @@ async function next() {
   const others = await chrome.permissions.contains(EVERYWHERE);
   for (let round = 0; ; round++) {
     const got = await api("next", { others });
+    if (got.spot) await chrome.storage.local.set({ spot: got.spot });
     if (!got.tasks?.length || round >= 3) return got;
     await setStatus({ text: "Writing a letter and a resume" });
     await work(got.tasks);
@@ -848,13 +910,153 @@ async function tick(asked = false) {
     await flush();
     const { task, why } = await next();
     if (task) return await apply(task);
-    await setStatus({ text: { off: "Auto-apply is off", limit: "Today's limit is reached", empty: "Nothing waiting to be sent", check: "Forms are open for you to check", busy: "An application is already being sent" }[why] || "Idle" });
+    await setStatus({ text: { off: "Auto-apply is off", limit: "Today's limit is reached", profile: "Your profile isn't finished. Open Dossier to fill it in", empty: "Nothing waiting to be sent", check: "Forms are open for you to check", busy: "An application is already being sent" }[why] || "Idle" });
   } catch (e) {
     await setStatus({ text: e.message });
   } finally {
     working = false;
     await badge();
   }
+}
+
+// ---------- a job on the page the person is looking at ----------
+// When a page shows one job with an Apply button or a form, a card offers to apply, and the work is done in that same tab. The
+// decision what to show is Dossier's (_here in applyqueue.py). Only on sites the person allowed, and never in the app's own browser.
+const bareUrl = (url) => { const u = new URL(url); return u.origin + u.pathname.replace(/\/$/, ""); };
+// The person's own tab may already show the form. Otherwise it goes there, by way of the Apply button that they can see.
+async function start(run) {
+  await card(run, { working: true, text: "Opening the form." });
+  const url = (await getTab(run)).url;
+  if (run.wide || bareUrl(url) === bareUrl(run.url)) return;
+  await glide(run, "apply");
+  await chrome.tabs.update(run.tabId, { url: run.url });
+  await until(LIMITS.load, async () => bareUrl((await getTab(run)).url || url) !== bareUrl(url));
+}
+
+async function seeJob(tabId, url) {
+  const target = { tabId };
+  await chrome.scripting.executeScript({ target, files: ["form.js", "page.js", "spot.js"] });
+  return (await chrome.scripting.executeScript({ target, args: [known(url)], func: (k) => globalThis.DossierSpot.find(k) }))[0]?.result || null;
+}
+const showCard = (tabId, state) => chrome.scripting.executeScript({ target: { tabId }, args: [state], func: (s) => globalThis.DossierSpot?.draw(s) });
+const spots = async () => (await chrome.storage.session.get("spots")).spots || {};
+// Two pages can be done at the same moment, so changes wait for each other.
+let writing = Promise.resolve();
+const keepSpot = (tabId, spot) => (writing = writing.then(async () => {
+  const all = await spots();
+  delete all[tabId];
+  if (spot) all[tabId] = spot;
+  await chrome.storage.session.set({ spots: Object.fromEntries(Object.entries(all).slice(-30)) });
+}).catch(() => {}));
+
+// Whether the person has gone on to something else in a tab where a form of theirs was open.
+async function strayed(run) {
+  try {
+    const { url } = await chrome.tabs.get(run.tabId);
+    if (!url) return false;
+    if (known(run.url)) return !known(url) || posting(url) !== posting(run.url);
+    if (!allowed(url, run)) return true;
+    const s = await page(run, "status");
+    if (!s.ready || (await page(run, "outcome", run.before))?.result === "applied") return false;
+    if (run.got && s.way && !s.submit && !s.next) return true; // from the form to the page of a job, this one's or another's
+    const post = await seeJob(run.tabId, url);
+    if (post) return norm(post.title) !== norm(run.title) && !(await page(run, "about", run.title));
+    return !(s.submit || s.next) && !(await page(run, "about", run.title));
+  } catch { return false; }
+}
+
+const looks = new Map(); // tab id to the number of its latest look, so that an older one gives up
+async function spot(tabId) {
+  const turn = (looks.get(tabId) || 0) + 1;
+  looks.set(tabId, turn);
+  const { token, spot: how } = await chrome.storage.local.get(["token", "spot"]);
+  if (how === "off" || (!token && !solo) || chrome.runtime.getManifest().version_name === "app") return;
+  for (let tries = 0; tries < 4; tries++) { // many sites draw the job a while after the page is there
+    await sleep(tries ? 1500 : 800);
+    if (looks.get(tabId) !== turn) return;
+    const { url } = await chrome.tabs.get(tabId);
+    if (!url || !(known(url) ? posting(url) : elsewhere(url)) || !(await chrome.permissions.contains({ origins: [new URL(url).origin + "/*"] }))) return;
+    const { run, left = [], hidden = [] } = await chrome.storage.session.get(["run", "left", "hidden"]);
+    if (run?.tabId === tabId || hidden.includes(bareUrl(url))) return;
+    const mine = left.find((x) => x.tabId === tabId);
+    if (mine && !(mine.here && (await strayed(mine)))) return;
+    const post = await seeJob(tabId, url);
+    if (!post) continue;
+    const got = await api("here", post);
+    if (got.spot) await chrome.storage.local.set({ spot: got.spot });
+    if (looks.get(tabId) !== turn || (await chrome.tabs.get(tabId)).url !== url) return;
+    if (!got.show) return keepSpot(tabId, null);
+    await keepSpot(tabId, { post, maybe: got.maybe, auto: got.auto });
+    return showCard(tabId, { offer: true, title: post.title.slice(0, 160), company: post.company.slice(0, 80), form: post.form, ...got });
+  }
+}
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (change.status === "complete" || change.url) spot(tabId).catch(() => {}); // a page that can't be read, or Dossier isn't running
+});
+chrome.tabs.onRemoved.addListener((tabId) => { looks.delete(tabId); keepSpot(tabId, null); });
+
+// Applies for the job in this tab. by: "person" or "auto", which only counts where Dossier said so. Returns what went wrong, or "".
+async function here(tabId, by, found = null) {
+  const spotted = found || (await spots())[tabId];
+  if (!spotted || (by === "auto" && !spotted.auto)) return "There is no job here anymore";
+  if (!(await until(10000, () => !working, 200))) return "Dossier is busy with another form. Try again in a moment";
+  working = true;
+  try {
+    const { url } = await chrome.tabs.get(tabId), body = { ...spotted.post, begin: true, asked: by === "person", sure: by === "person" && !!spotted.maybe };
+    if (bareUrl(url) !== bareUrl(spotted.post.at)) return "The page changed. Load it again";
+    await showCard(tabId, { working: false, title: body.title.slice(0, 160), company: body.company.slice(0, 80), text: "Getting your letter and resume ready." }).catch(() => {});
+    let got = await api("here", body);
+    if (got.tasks) { await work(got.tasks); got = await api("here", body); }
+    if (!got.task) return "Dossier couldn't start. Try again";
+    await keepSpot(tabId, null);
+    await apply(got.task, tabId);
+    return "";
+  } catch (e) {
+    return e.message;
+  } finally {
+    working = false;
+    await badge();
+  }
+}
+const begin = async (tabId, by, found) => {
+  const wrong = await here(tabId, by, found), post = found?.post || (await spots())[tabId]?.post;
+  if (wrong && post) await showCard(tabId, { title: post.title.slice(0, 160), company: post.company.slice(0, 80), text: wrong, open: true }).catch(() => {});
+};
+
+// What the person pressed on the card.
+async function onSpot(tab, what) {
+  if (what === "apply" || what === "auto") return void begin(tab.id, what === "apply" ? "person" : "auto");
+  if (what === "stop") {
+    const { run } = await chrome.storage.session.get("run");
+    if (run?.tabId === tab.id) halted = run.run;
+  }
+  if (what === "open") { const at = await DossierLink.tab(); if (at != null) await bringUp(at); else await chrome.tabs.create({ url: DossierLink.home }); }
+  if (what === "dismiss") {
+    const { hidden = [] } = await chrome.storage.session.get("hidden");
+    await chrome.storage.session.set({ hidden: [...hidden, bareUrl(tab.url)].slice(-200) });
+  }
+  if (what === "save") {
+    const post = (await spots())[tab.id]?.post;
+    return post && ((await server("save", post)).new ? "Saved to your Shortlist." : "You already have this job in Dossier.");
+  }
+}
+
+// The button in the popup. It looks anew, so it also works where the card was sent away.
+async function onAsk(tabId) {
+  const { url } = await chrome.tabs.get(tabId);
+  if (!url || !(known(url) || elsewhere(url))) return "Dossier doesn't apply on this site";
+  const post = await seeJob(tabId, url);
+  if (!post) return "Dossier sees no job with an Apply button or a form on this page";
+  const got = await api("here", { ...post, asked: true });
+  if (got.sent) return "You already applied for this job";
+  if (!got.ready) return "Finish your profile in Dossier first";
+  if (got.maybe) { // asked again on the page, where it is said why
+    await keepSpot(tabId, { post, maybe: true });
+    await showCard(tabId, { offer: true, title: post.title.slice(0, 160), company: post.company.slice(0, 80), form: post.form, ...got, auto: false });
+    return "";
+  }
+  begin(tabId, "person", { post });
+  return "";
 }
 
 async function ensureAlarm() {
@@ -884,6 +1086,14 @@ async function pair(token) {
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message?.type === "pair" && DossierLink.ours(sender)) {
     pair(String(message.token)).then(reply);
+    return true;
+  }
+  if (message?.type === "spot" && sender.id === chrome.runtime.id && sender.tab) {
+    onSpot(sender.tab, message.what).then((said) => reply(said || ""), () => reply(""));
+    return true;
+  }
+  if (message?.type === "here" && sender.id === chrome.runtime.id && sender.url?.startsWith(chrome.runtime.getURL("popup.html"))) {
+    onAsk(message.tabId).then(reply, (e) => reply(e.message));
     return true;
   }
   if (message?.type === "bar" && sender.id === chrome.runtime.id && sender.tab) {

@@ -1,5 +1,19 @@
 # Changelog
 
+## Not released yet
+
+- Open a job in your browser, and the extension offers to apply for you there. It sees the Apply button or the form, goes to the form in the same tab and fills it in while you watch: a pointer shows each field, and Stop ends it. The same card saves the job in one click.
+- Auto-apply, Settings has “When you open a job page”: offer to apply, start by itself, or off. Starting by itself works on Greenhouse, Lever, Ashby and Workable.
+- The fields that still need you are marked in the form itself, each with a tag beside it, until you fill them in. “Show me” takes you to the next one.
+- On a form you check, Dossier makes at most three guesses, and a panel over the form shows each question and answer in full. Say it looks right, or change it.
+- The first form you start from Dossier is filled in where you can see it, too.
+- A LinkedIn companion in the extension: a side panel that rates the jobs on your screen, keeps the good ones with the people hiring for them, and drafts a connection note, message or email that you send yourself, or that goes by itself if you turn that on, within daily limits. Job openings announced in ordinary feed posts are pointed out, and the employer's own website is looked at for an address. LinkedIn doesn't allow extensions that read its pages, so it is off until you accept that. It hasn't been tried on the real LinkedIn yet.
+- Each job in the list shows what the work is, the pay when the post names it, and the skills you share with it, instead of only a title and a score.
+- A job opens on a short Summary: the pay, what you'd do, what they ask for, and one line on how well it fits you. Why it got its score is one press further, and the post has a tab of its own beside it. Whichever of the two you used last stays open from job to job.
+- When no AI is set up, Today, Auto-apply, the letter and the list before sending say so and what that means. Setting one up takes one box, and Dossier offers it once before the first application. Everything still works without one.
+- Nothing is sent before your profile has a name, email, phone, city, country, skills and a job, project or school. Dossier asks for what's missing in one box, along with the questions nearly every form asks.
+- The headline, summary and introduction in your profile are written for you in the first run, from what your profile already says. An AI can write them if you have one. You can change them at any time.
+
 ## 0.3 beta, 29 December 2026
 
 - Dossier finds companies by itself. A database of careers pages updates itself on GitHub every day, your copy downloads it once a day and reads the pages that suit you, and it learns more from your own searches. The list of companies kept by hand is gone.

@@ -5,6 +5,8 @@ import { count, num, words } from "../lib/format.js";
 import { go, quietly } from "../lib/router.js";
 import { poll, profile, refresh, saveProfile, state, subscribe } from "../lib/store.js";
 import { choice, field, guard, read, toast, toggle, waiting } from "../lib/ui.js";
+import { aiReady, offerAi } from "../parts/ai-setup.js";
+import { describe } from "../parts/ai.js";
 import { row } from "../parts/job-bits.js";
 import { sheet } from "../parts/resume-tab.js";
 import { findJobs } from "../main.js";
@@ -13,7 +15,7 @@ import { apply, offer } from "/cv/merge.js";
 import { readGithub } from "/cv/github.js";
 import { readFile, readText } from "/cv/sources.js";
 
-const STEPS = { start: "Start", you: "You", work: "Your work", want: "What you want", find: "First jobs" };
+const STEPS = { start: "Start", you: "You", work: "Your work", words: "In words", want: "What you want", find: "First jobs" };
 const OLD = { 1: "you", 2: "work", 3: "want", 4: "find" }; // addresses from before, still used by the CV page
 const EASE = "cubic-bezier(.2,.8,.2,1)";
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -87,7 +89,7 @@ export default {
     const p = structuredClone(await profile(true)); // the parts this page doesn't ask about go back as they came
     p.preferences.elsewhere = p.preferences.elsewhere !== false;
     const started = { projects: p.projects.length > 0, experience: p.experience.length > 0 };
-    let step = "", dead = false, off = () => {}, hints = null, wished = false, edited = false, found = [], byHand = memory.get("byhand", false), queue = Promise.resolve(), unsaved = 0, act = null;
+    let step = "", dead = false, off = () => {}, hints = null, wished = false, edited = false, found = [], drafted = new Set(), byHand = memory.get("byhand", false), queue = Promise.resolve(), unsaved = 0, act = null;
 
     const base = structuredClone(p), way = () => Object.keys(STEPS).filter((s) => s !== "work" || byHand), by = (n) => way()[way().indexOf(step) + n];
     const nav = h("ol", { class: "wsteps" }), body = h("div", { class: "wbody" }), foot = h("footer", { class: "wfoot" }), note = h("span", { class: "quiet grow wnote", role: "status" });
@@ -119,6 +121,7 @@ export default {
       if (step === "you") {
         const [f, l] = split(p.full_name);
         Object.assign(p, read(body));
+        drafted.delete("headline"); // it was read and kept here
         const [nf, nl] = split(p.full_name);
         if (p.first_name === f) p.first_name = nf; // forms often ask for the two apart
         if (p.last_name === l) p.last_name = nl;
@@ -131,6 +134,7 @@ export default {
           started[key] = any;
         }
       }
+      if (step === "words") for (const [k, v] of Object.entries(read(body))) if (v !== p[k]) { p[k] = v; drafted.delete(k); }
       if (step === "want") p.preferences = { ...p.preferences, ...read(body) };
       touched();
     };
@@ -165,6 +169,25 @@ export default {
         return [heading("What you can do", "Jobs are scored on the skills they share with you. Add what you'd be happy to talk about in an interview."),
           h("div", { class: "grid" }, field({ key: "skills", label: "Your skills", list: true, value: p.skills, placeholder: "Type one and press Enter" })),
           h("div", { class: "between-row" }, h("h2", {}, "One thing you've done"), choice("A project or a job", [{ value: "projects", label: "A project" }, { value: "experience", label: "A job" }], first, show)), project, job];
+      },
+      words: () => {
+        const note = h("p", { class: "said", role: "status" }), acts = h("div", { class: "acts" });
+        const box = h("div", { class: "grid" }, field({ key: "headline", label: "Your headline", wide: true, value: p.headline, hint: "One line under your name" }),
+          field({ key: "summary", label: "About your work", rows: 4, value: p.summary, hint: "The first paragraph of your resume" }), field({ key: "intro", label: "One sentence about you", rows: 2, value: p.intro, hint: "Opens every letter" }));
+        /* The AI only replaces what Dossier wrote itself, never what the person typed or already had. */
+        const better = guard(async () => {
+          swap(acts); swap(note, h("i", { class: "pulse" }), h("span", {}, "The AI is writing these. You can carry on meanwhile"));
+          try {
+            await flush();
+            const made = await describe();
+            for (const [k, text] of Object.entries(made)) if (text && drafted.has(k)) { p[k] = text; const el = $(`[data-key=${k}]`, box); el.value = text; el.fit?.(); }
+            if (dead) return;
+            touched(); swap(note, icon("check", 18), h("span", {}, "Written by your AI. Check that it's true"));
+          } catch (e) { swap(note, h("span", {}, e.message)); offer_(); }
+        });
+        const offer_ = () => swap(acts, h("button", { type: "button", class: "btn", onclick: guard(async () => { if ((await aiReady()) || ((await offerAi({ without: "" })) === true && (await aiReady()))) await better(); }) }, icon("pen", 17), "Have an AI write them"));
+        if (drafted.size) aiReady().then((ready) => (ready ? better() : offer_())).catch(offer_);
+        return [heading("You, in a few words", drafted.size ? "Dossier filled these in from your work. Change anything you like, now or later." : "These go on your resumes and letters. Change anything you like, now or later."), box, note, acts];
       },
       want: () => {
         const titles = titlePicks(p.preferences.titles, hints?.titles || []);
@@ -330,6 +353,11 @@ export default {
     });
     /* Fills in what can be known from the resume. Only empty places, and only once, so nothing comes back after it was taken out. */
     async function advise(to) {
+      if (to === "words") {
+        const made = await get("/api/about");
+        for (const [k, text] of Object.entries(made)) if (!p[k] && text) { p[k] = text; drafted.add(k); unsaved++; }
+        if (unsaved) await flush();
+      }
       if (to !== "you" && to !== "want") return;
       hints = await get("/api/suggest");
       const w = p.preferences;
@@ -365,7 +393,7 @@ export default {
       ((to === "you" && innerWidth > 760 && empty) || $("h1", body)).focus({ preventScroll: true });
     };
     const wish = (a) => { const to = OLD[a[0]] || a[0] || memory.get("welcome", "start"); return STEPS[to] && (to !== "work" || byHand) ? to : "start"; };
-    const arrive = async (to, moved) => { if (["you", "want"].includes(to) && !hints) await advise(to).catch(() => {}); open(to, moved); };
+    const arrive = async (to, moved) => { if (to === "words" || (["you", "want"].includes(to) && !hints)) await advise(to).catch(() => {}); open(to, moved); };
     drawPlace();
     await arrive(wish(args));
     if (!args[0]) quietly("welcome/" + step);

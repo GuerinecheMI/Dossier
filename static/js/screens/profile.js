@@ -1,7 +1,10 @@
 /* Your profile: the form on the left, the resume it makes on the right. The other form screens borrow a few pieces from here. */
 import { $, $$, h, icon, later, swap } from "../lib/dom.js";
+import { get } from "../lib/api.js";
 import { poll, profile, saveProfile, state, subscribe } from "../lib/store.js";
 import { ask, field, guard, newId, read, toast } from "../lib/ui.js";
+import { aiReady, offerAi } from "../parts/ai-setup.js";
+import { describe } from "../parts/ai.js";
 import { sheet } from "../parts/resume-tab.js";
 
 /* ---------- pieces that every form screen uses ---------- */
@@ -93,7 +96,7 @@ async function general() {
 }
 
 /* ---------- what the form asks ---------- */
-const CONTACT = [
+export const CONTACT = [
   { key: "full_name", label: "Full name", wide: true, autocomplete: "name", hint: "The way it should look on your resume" },
   { key: "first_name", label: "First name", autocomplete: "given-name" }, { key: "last_name", label: "Last name", autocomplete: "family-name" },
   { key: "email", label: "Email", type: "email", autocomplete: "email" }, { key: "phone", label: "Phone", type: "tel", autocomplete: "tel" },
@@ -107,7 +110,7 @@ const ABOUT = [
   { key: "availability", label: "When and how you can work", rows: 2, hint: "Near the end of every letter" },
   { key: "years_experience", label: "Years of experience", type: "number", max: 60 }];
 /* Asked by nearly every form. app/facts.py turns these into answers. */
-const FACTS = [
+export const FACTS = [
   { key: "work_in", label: "Countries where you can work without a visa", list: true, placeholder: "Add a country", hint: "Dossier answers questions about permits and sponsorship from this list" },
   { key: "pay", label: "Pay you would accept", placeholder: "20000 USD a year", hint: "With the currency and the period. Only used where the form means the same ones" },
   { key: "start", label: "When you can start", placeholder: "Two weeks after an offer" }];
@@ -220,8 +223,23 @@ export default {
     const drawTodo = () => { const list = gaps(now()); todo.hidden = !list.length; swap(todo, h("h2", {}, "Worth adding"), h("ul", {}, list.map((x) => h("li", {}, h("button", { type: "button", class: "link", dir: "auto", onclick: () => jump(x) }, x.text), h("span", { class: "quiet" }, x.why))))); };
     const todoSoon = later(drawTodo, 500);
 
+    /* Written for the person to change. Goes into the boxes, and counts only once they save it. */
+    const told = h("span", { class: "quiet", role: "status" });
+    const words = guard(async () => {
+      if (watch.dirty()) return toast("Save your changes first, so they can be used", { bad: true });
+      const ready = (await aiReady()) || (await offerAi({ without: "Put it together without AI" }));
+      if (!ready) return;
+      const ai = ready === true && (await aiReady());
+      told.textContent = ai ? "Writing. This can take a minute" : "";
+      try {
+        const made = ai ? await describe() : await get("/api/about");
+        if (dead) return;
+        for (const [key, text] of Object.entries(made)) { const box = $(`[data-key=${key}]`, about); if (box && text) { box.value = text; box.dispatchEvent(new Event("input", { bubbles: true })); } }
+        told.textContent = Object.values(made).some(Boolean) ? "Read them, change what you like, then save" : "Nothing usable came back. Try again";
+      } catch (e) { told.textContent = ""; throw e; }
+    });
     const part = (key, ...kids) => { const id = newId(); return h("section", { class: "part", "data-part": key, "aria-labelledby": id }, h("h2", { id, tabindex: "-1" }, PARTS.find((x) => x[0] === key)[1]), kids); };
-    const form = h("div", { class: "panel parts" }, part("contact", contact), part("about", about), part("skills", skills), part("facts", h("p", { class: "quiet" }, "Say it once. On forms you check yourself, Dossier fills these in and marks them in yellow. Leave out what you would rather answer each time."), facts),
+    const form = h("div", { class: "panel parts" }, part("contact", contact), part("about", h("div", { class: "acts" }, h("button", { type: "button", class: "btn", onclick: words }, icon("pen", 17), "Write these for me"), told), about), part("skills", skills), part("facts", h("p", { class: "quiet" }, "Say it once. On forms you check yourself, Dossier fills these in and marks them in yellow. Leave out what you would rather answer each time."), facts),
       Object.entries(GROUPS).map(([k, g]) => part(k, g.why && h("p", { class: "quiet" }, g.why), groups[k].el)));
 
     watch = saver({
