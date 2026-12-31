@@ -82,13 +82,13 @@ mark.title { background: var(--hl-title); } mark.kind { background: var(--hl-kin
 mark.lack { background: none; padding: 0; margin: 0; text-decoration: underline dashed var(--c-check) 1.5px; text-underline-offset: 4px; }
 
 .tabbody.summary { display: grid; gap: 30px; max-width: 800px; } .tabbody.summary h3 { font-size: 18.5px; margin-bottom: 10px; }
-.verdict { display: flex; align-items: center; gap: 18px; } .verdict > b { font: 600 66px/1 var(--din); letter-spacing: -.02em; } .verdict h2 { font-size: 24px; } .verdict p { margin-top: 3px; color: var(--quiet); }
-.tabbody .terms { display: flex; flex-wrap: wrap; gap: 14px 48px; } .terms dt { font-size: 14px; color: var(--quiet); } .terms dd { font: 600 18.5px/1.35 var(--din); }
+.verdict { display: flex; align-items: center; gap: 16px; } .verdict > b { font: 600 44px/1 var(--din); letter-spacing: -.02em; } .tabbody.summary .verdict h3 { font-size: 18.5px; margin: 0; } .verdict p { margin-top: 2px; color: var(--quiet); }
+.fit { display: grid; gap: 20px; border-top: 1px solid var(--line); padding-top: 24px; } .fit h4 { font: 600 15.5px/1.4 var(--din); margin-bottom: 7px; } .glance .none { font-weight: 400; color: var(--quiet); }
+.glance { display: flex; flex-wrap: wrap; gap: 14px 48px; } .glance dt { font-size: 14px; color: var(--quiet); } .glance dd { font: 600 18.5px/1.35 var(--din); }
 .says li { position: relative; padding-inline-start: 26px; font-size: 15.5px; line-height: 1.5; } .says li + li { margin-top: 7px; } .says li::before { content: ""; position: absolute; inset-inline-start: 5px; top: .56em; width: 9px; height: 9px; border-radius: 2px; background: var(--c-base); }
 .says.yes li::before { background: var(--c-skill); } .says.check li::before { background: var(--c-check); }
-.pair { display: grid; gap: 30px 44px; } @container job (min-width: 700px) { .pair:has(section + section) { grid-template-columns: 1fr 1fr; } }
 .skills + .skills { margin-top: 14px; } .skills ~ .quiet { margin-top: 12px; font-size: 14px; }
-.adds { border-top: 1px solid var(--line); padding-top: 16px; } .adds summary { cursor: pointer; font: 600 15.5px/1.4 var(--din); } .adds .stack { margin: 16px 0 8px; } .why .base::before { background: var(--c-base); }
+.adds > section { margin-top: 24px; } .adds summary { cursor: pointer; font: 600 15.5px/1.4 var(--din); } .adds .stack { margin: 16px 0 8px; } .why .base::before { background: var(--c-base); }
 .stack { position: relative; display: flex; gap: 2px; height: 14px; border-radius: 3px; background: var(--raised); overflow: hidden; }
 .stack i { width: calc(var(--n) * 1% - 2px); background: var(--c-skill); flex: none; }
 .stack u { position: absolute; inset-block: 0; left: calc(var(--from) * 1%); width: calc((var(--to) - var(--from)) * 1%); background: repeating-linear-gradient(135deg, var(--sheet) 0 3px, #0000 3px 6px), var(--c-check); }
@@ -129,8 +129,8 @@ mark.lack { background: none; padding: 0; margin: 0; text-decoration: underline 
 .offers .about { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; } .offers small { font-size: 13.5px; color: var(--quiet); } .offers .about b { font: 600 15px/1.35 var(--din); }
 .reword { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; } .reword > div { padding: 10px 13px 12px; border-radius: var(--r2); background: var(--well); overflow-wrap: anywhere; } .reword .after { background: var(--hl-skill); } .reword .after small { color: inherit; }
 
-/* ---------- pay and hours ---------- */
-.payhours { display: grid; gap: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--line); } .payhours h3 { font-size: 14.5px; margin-bottom: 3px; } .payhours .big { font: 600 18px/1.3 var(--din); } .payhours .quiet { font-size: 13.5px; overflow-wrap: anywhere; }
+/* ---------- working hours ---------- */
+.worktime .big { font: 600 18px/1.3 var(--din); } .worktime .quiet { font-size: 13.5px; overflow-wrap: anywhere; }
 .zones li { padding: 7px 0 9px; display: grid; gap: 4px; font-size: 14.5px; } .zones b { font: 600 15px/1.3 var(--din); } .zones small { font-size: 13.5px; color: var(--quiet); }
 .daybar { position: relative; height: 16px; border-radius: 3px; background: var(--raised); overflow: hidden; } .daybar i { position: absolute; left: calc(var(--a) * 1%); width: calc(var(--n) * 1%); } .daybar .you { top: 0; height: 8px; background: var(--c-base); } .daybar .they { bottom: 0; height: 8px; background: var(--c-kind); }
 

@@ -41,18 +41,24 @@ function hoursLine(t) {
 /* For the line under the title: [icon, text, tip]. */
 export function shortTerms(job) {
   const { pay, hours } = job.terms || {}, out = [];
-  if (pay) out.push(["bolt", `${pay.period === "hour" ? "" : "About "}${hourly(pay)} an hour`, pay.quote]);
+  if (pay) out.push(["bolt", payByHour(job).said, pay.quote]);
   const met = (hours?.zones || []).map((z) => meet(z.zone, hours.window)).filter(Boolean);
   if (met.length) { const best = Math.max(...met.map((x) => x.shared)); out.push(["clock", best ? `Up to ${long(best)} of your day shared`.replace(met.length > 1 ? "" : "Up to ", "") : "No shared working hours", hours.quote || "Going by where the job is"]); }
   return out;
 }
 
-/* The block next to the post. null when the post says nothing about either. */
-export function hoursAndPay(job) {
-  const { pay, hours } = job.terms || {};
-  if (!pay && !hours) return null;
-  const line = hours && hoursLine(hours);
-  const zones = (hours?.zones || []).map((z) => ({ ...z, met: meet(z.zone, hours.window) })).filter((z) => z.met);
+/* The pay by the hour, and how it was worked out. null when the post names none. */
+export function payByHour(job) {
+  const pay = job.terms?.pay;
+  return pay ? { said: `${pay.period === "hour" ? "" : "About "}${hourly(pay)} an hour`, more: pay.period === "hour" ? "" : `From ${range(pay.low, pay.high, pay.currency)} ${PER[pay.period]} before tax, at ${pay.period === "day" ? "8 hours a day" : `${pay.week} hours a week`}.` } : null;
+}
+
+/* Whose hours you'd work, next to your own. null when nothing is known. */
+export function workingHours(job) {
+  const hours = job.terms?.hours;
+  if (!hours) return null;
+  const line = hoursLine(hours);
+  const zones = (hours.zones || []).map((z) => ({ ...z, met: meet(z.zone, hours.window) })).filter((z) => z.met);
   const row = ({ name, met }) => {
     const start = ((met.from % 1440) + 1440) % 1440, len = met.to - met.from, parts = start + len > 1440 ? [[start, 1440], [0, start + len - 1440]] : [[start, start + len]];
     return h("li", {}, h("b", {}, name), h("span", {}, met.shared ? `${long(met.shared)} shared with your 9 to 5` : "No hours shared with your 9 to 5"),
@@ -62,9 +68,6 @@ export function hoursAndPay(job) {
   const best = zones.length ? Math.max(...zones.map((z) => z.met.shared)) : 0;
   const asks = zones.length && (hours.needs ? best >= hours.needs ? `The post asks for ${long(hours.needs)} together. Your usual day covers that.` : `The post asks for ${long(hours.needs)} together, so you'd work about ${long(hours.needs - best)} outside 9 to 5.`
     : hours.give != null ? Math.min(...zones.map((z) => Math.abs(z.met.apart))) <= hours.give ? `The post accepts up to ${long(hours.give)} of difference, and you're within that.` : `The post accepts up to ${long(hours.give)} of difference. You're further away than that.` : null);
-  return h("section", { class: "payhours", "aria-label": "Pay and hours" },
-    pay && h("div", {}, h("h3", {}, "Pay"), h("p", { class: "big" }, pay.period === "hour" ? "" : "About ", hourly(pay), " an hour"),
-      h("p", { class: "quiet" }, pay.period === "hour" ? "As the post says, before tax." : `From ${range(pay.low, pay.high, pay.currency)} ${PER[pay.period]} before tax, at ${pay.period === "day" ? "8 hours a day" : `${pay.week} hours a week`}.`)),
-    hours && h("div", {}, h("h3", {}, "Working hours"), line && [h("p", { class: "big" }, line.text), h("p", { class: "quiet" }, line.more)], zones.length > 0 && h("ul", { class: "zones" }, zones.map(row)), asks && h("p", {}, asks),
-      h("p", { class: "quiet" }, hours.from === "post" ? `The post: “${hours.quote}”` : `The post doesn't give hours. This goes by where the job is: ${words(zones.map((z) => z.name))}.`)));
+  return h("section", { class: "worktime" }, h("h3", {}, "Working hours"), line && [h("p", { class: "big" }, line.text), h("p", { class: "quiet" }, line.more)], zones.length > 0 && h("ul", { class: "zones" }, zones.map(row)), asks && h("p", {}, asks),
+    h("p", { class: "quiet" }, hours.from === "post" ? `The post: “${hours.quote}”` : `The post doesn't give hours. This goes by where the job is: ${words(zones.map((z) => z.name))}.`));
 }

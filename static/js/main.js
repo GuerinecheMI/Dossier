@@ -96,7 +96,7 @@ const dark = () => (document.documentElement.dataset.theme || (matchMedia("(pref
 function shortcuts() {
   const list = [["Anywhere", [["Ctrl K", "Search or jump to"], ["G then T, J, A or P", "Today, Jobs, Applications, Profile"], ["Z", "Undo the last move"], ["?", "This list"]]],
     ["In Jobs", [["Up, Down", "Previous and next job"], ["A", "Shortlist"], ["S", "Skip"], ["X", "Select several"], ["O", "Open the job page"], ["/", "Filter the list"]]],
-    ["In an application", [["1 to 6", "Post, summary, letter, resume, notes, interview"], ["Ctrl Enter", "Approve"]]]];
+    ["In an application", [["1 to 6", "Summary, post, letter, resume, notes, interview"], ["Ctrl Enter", "Approve"]]]];
   dialog("Keyboard shortcuts", h("div", { class: "keys" }, list.map(([name, rows]) => h("section", {}, h("h3", {}, name), h("dl", {}, rows.map(([k, v]) => h("div", {}, h("dt", {}, h("kbd", {}, k)), h("dd", {}, v))))))));
 }
 let g = 0;

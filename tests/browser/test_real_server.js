@@ -448,7 +448,7 @@ test("check mode: forms open filled in, the person sends each one and goes to th
   const one = at("ok"), two = at("popup");
   assert.strictEqual(await one.evaluate(() => document.visibilityState), "visible", "the first form is in front");
   assert.strictEqual(await one.locator("#a1").inputValue(), "Amina");
-  assert.match(await one.locator("#why").evaluate((e) => e.style.outline), /dashed/, "what is missing is marked");
+  assert.match(await one.locator("#why").evaluate((e) => e.style.outline), /255, 90, 31/, "what is missing is marked");
   assert.match(await one.locator(".bar .say").innerText(), /1 field needs you/);
   await one.locator("#why").fill("Because I like networks.");
   await one.locator("form button[type=submit]").click();

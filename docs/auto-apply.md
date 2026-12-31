@@ -25,7 +25,7 @@ pops up in Dossier. Open questions such as “Why us?” can be drafted by an AI
     for the guesses. Consent, permits, pay, private and secret matters are never guessed. It also works later on a form that is still open (Fill this page).
   - `result` with `needs_you`/`check` when the form is ready. `finished` when the site confirms it. `closed` when the tab goes first: that becomes `unsure`.
   - At most three guesses are filled in on one form (`MOST_GUESSES`), required fields first and the surest first. The other fields are left to the person. Answers an AI wrote (`drafted`) come on top of those.
-  - `bar.js` draws the bar on the page, and over the form a panel with each guess in full, to keep or change. Yellow marks a guess, dashed red a required field that is empty.
+  - `bar.js` draws the bar on the page, and over the form a panel with each guess in full, to keep or change. Yellow marks a guess, orange with the tag “Needs you” a required field that is empty, until it holds something. “Show me” in the bar goes to the next one.
   - The page says `{dossier: "begin"}` when the person starts, so that the first form comes to the front. Otherwise a notification is shown.
 - **`send`**: everything else in this file. Stricter matching, and Dossier presses submit.
 

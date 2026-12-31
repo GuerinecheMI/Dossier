@@ -35,6 +35,8 @@ def _short(line, limit):
     line = first[0] if first else line
     if len(line) > limit:
         line = line[:limit].rsplit(" ", 1)[0].rstrip(" ,;:(-") + "…"
+    if line.split(" ", 1)[0].islower():
+        line = line[0].upper() + line[1:]
     return line.rstrip(".")
 
 
@@ -44,7 +46,7 @@ def points(description, *kinds, limit=200):
     for kind, body in skills.sections(description):
         if kind in kinds:
             for line in body.split("\n"):
-                if 20 <= len(line.strip()) and not line.strip().endswith(":"):
+                if 20 <= len(line.strip()) and not line.strip().endswith(":") and line.count(" | ") < 2:
                     out.append(_short(line, limit))
     return list(dict.fromkeys(out))[:MOST]
 
