@@ -33,6 +33,7 @@ function news(j) {
   if (j.status === "shortlist") return ["Letter to approve", "letter"];
   if (j.status === "ready") return [item?.state === "filling" ? "Filling the form now" : item?.state === "submitting" ? "Sending now" : item?.state === "queued" ? (on ? "Queued" : "Queued, auto-apply is off") : "Open the form and send it", item ? "bolt" : "out"];
   if (j.status === "applied") return quietDays(j) ? [`No news for ${count(quietDays(j), "day")}, follow up?`, "clock", true, `#/job/${j.id}/notes`] : [sent, "send"];
+  if (j.status === "interview") return ["Get ready for it", "chat", false, `#/job/${j.id}/interview`];
   return ["Updated " + low(j.moved_at), "clock"];
 }
 
@@ -46,7 +47,7 @@ export default {
     const search = h("input", { type: "search", placeholder: "Filter by job or company", "aria-label": "Filter by job or company", autocomplete: "off" });
     const next = h("div", { class: "next" }), body = h("div", { class: "appsbody" });
     const views = choice("Show as", [{ value: "board", label: "Board", icon: "board" }, { value: "table", label: "Table", icon: "list" }], view === "table" ? "table" : "board", (v) => { view = v; memory.set("apps.view", v); draw(); });
-    const head = h("header", { class: "appshead" }, h("h1", {}, "Applications"), h("label", { class: "inline" }, icon("search", 18), search), views, h("span", { class: "grow" }), next);
+    const head = h("header", { class: "appshead" }, h("h1", {}, "Applications"), h("label", { class: "inline" }, icon("search", 18), search), views, h("span", { class: "grow" }), h("a", { class: "btn replylink", href: "#/replies" }, icon("letter", 18), "Replies", state.replies > 0 && h("b", { class: "tag key" }, num(state.replies))), next);
     root.append(head, body);
     swap(body, h("div", { class: "board loading" }, FLOW.slice(0, 5).map(() => h("section", { class: "folder" }, h("div", { class: "fbody" }, waiting(4))))));
 

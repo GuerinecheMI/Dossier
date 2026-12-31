@@ -7,6 +7,7 @@ Only what a company's AI writes with the person's key may go out unseen.
 A task that the browser runs is handed out with its prompt, and the reply comes back through /text. A task for a key or for
 Ollama runs here in a thread, because a browser extension is stopped when one request takes over 30 seconds.
 """
+import importlib
 import json
 import re
 import secrets
@@ -216,10 +217,18 @@ def start(app, body):
         job = app.need(body.get("job_id"))
     except (TypeError, ValueError):
         raise Refused("Which job?", 400)
-    return prepare(app, kind, job, by)
+    if kind == "prep":
+        return _part("prep").task(app, job, by)
+    return prepare(app, kind, job, by, ask_first=True)
 
 
-def prepare(app, kind, job, by):
+def _part(name):
+    """polish.py and prep.py use this file, so they are only fetched when they are needed."""
+    return importlib.import_module("." + name, __package__)
+
+
+def prepare(app, kind, job, by, ask_first=False):
+    """ask_first: a new resume waits as suggestions. Without it, for auto-apply with the person's own AI, what passed the checks is used."""
     profile, style = app.profile, app.settings["ai"]["style"]
     if not profile["full_name"]:
         raise Refused("Fill in your profile first. Everything is written from it", 400)
@@ -231,7 +240,7 @@ def prepare(app, kind, job, by):
             saved = app.resume(job["id"])
             made = resume.build(job, profile, {**saved["choices"], "rewrite": {}})  # from the person's own words, not from an earlier rewrite
         lines = writer.cv_lines(made, profile)
-        return add(app, kind, by, writer.cv_task(job, profile, made, lines, style), job_id=job["id"], lines=lines)
+        return add(app, kind, by, writer.cv_task(job, profile, made, lines, style), job_id=job["id"], lines=lines, ask_first=ask_first)
     raise Refused("Not something the AI does", 400)
 
 
@@ -315,6 +324,9 @@ def _keep_cv(app, task, made, wrong):
         raise Refused("The AI's reply couldn't be read, so your resume is unchanged. Try again", 422)
     # What passed in either try is used. The rest stays in the person's own words.
     made = {**first, **made, "rewrite": {**first.get("rewrite", {}), **made["rewrite"]}}
+    if task["ask_first"]:
+        _part("polish").put(app, task["job_id"], made)
+        return {"changed": len(made["rewrite"]) + ("summary" in made) + ("headline" in made), "kept": len(wrong)}
     with app.store.lock:
         now = app.resume(task["job_id"])["choices"]
         app.save_choices(task["job_id"], {**now, **made}, "Resume tailored with AI")
@@ -349,11 +361,13 @@ READ = {
     "fields": lambda app, task, r: (writer.read_fields(r, task["labels"]), []),
     "fit": lambda app, task, r: (_companion().read_fit(r), [] if _companion().read_fit(r) else ["the reply couldn't be read"]),
     "reach": lambda app, task, r: _companion().read_reach(app, task, r),
+    "prep": lambda app, task, r: _part("prep").read(app, task, r),
     "button": lambda app, task, r: (writer.read_button(r, task["texts"]), []),
 }
 KEEP_IT = {"test": lambda app, task, r, wrong: {"ok": not wrong}, "letter": _keep_letter, "cv": _keep_cv, "about": _keep_about, "answer": _keep_answer,
            "fields": _keep_fields, "button": lambda app, task, r, wrong: {"text": r},
-           "fit": lambda app, task, r, wrong: r or {}, "reach": lambda app, task, r, wrong: _companion().keep_reach(app, task, r, wrong)}
+           "fit": lambda app, task, r, wrong: r or {}, "reach": lambda app, task, r, wrong: _companion().keep_reach(app, task, r, wrong),
+           "prep": lambda app, task, r, wrong: _part("prep").keep(app, task, r, wrong)}
 
 
 def api(app, method, path, body):

@@ -20,7 +20,10 @@ LinkedIn looks for, and carries much more of that risk. It is a second switch, o
 | A company's About page | If it is the employer of the job shown, its website is looked at for an address |
 | A profile | Offers to add that person to the job shown in the panel |
 
-Jobs get Dossier's usual score. At 65 or more (changeable in the panel) a job is kept. With an AI chosen in Settings, jobs that score 35 or more are also
+The panel shows one page at a time: the jobs you've seen, then one job, the people hiring for it, and a message to one of them. The settings are behind
+a button of their own. A job you open on LinkedIn comes up by itself, except while you're writing a message.
+
+Jobs get Dossier's usual score, in green, yellow, blue or grey from a strong match to a weak one. At 65 or more (changeable in the settings) a job is kept. With an AI chosen in Settings, jobs that score 35 or more are also
 judged by it, and its number is used. Claude Haiku is used with an Anthropic key, whatever model is set for longer writing; other choices use their own model.
 It is asked about at most 200 jobs a day. The downloaded model and Chrome's built-in AI aren't used here.
 
@@ -49,7 +52,7 @@ details or the reader's name; the greeting and sign-off are added afterwards. A 
 
 ## Sending by itself
 
-Two switches in the panel, one for LinkedIn and one for email, both off. With one on, a job that the companion keeps gets one message to one person,
+Two switches in the panel's settings, one for LinkedIn and one for email, both off. With one on, a job that the companion keeps gets one message to one person,
 without you reading it first. The panel counts down 20 seconds, in which you can stop it.
 
 | Rule | |

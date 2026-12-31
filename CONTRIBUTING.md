@@ -38,6 +38,7 @@ To use the real one, run `python dossier.py`. It keeps your data in `data/`, whi
 | Python | Restart the program |
 | The interface, in `static/` | Reload the page |
 | The extension, in `extension/` | Reload it at `chrome://extensions` |
+| The [Claude skill](docs/skill.md), in `skill/` | Run `python tools/build_skill.py` and upload the ZIP again |
 | Anything, to try it in the [full extension](docs/full-extension.md) | Run `python tools/build_extension.py`, then reload it at `chrome://extensions` |
 
 [Architecture](docs/architecture.md) shows which file does what.
@@ -95,7 +96,7 @@ The tests use the sample forms in `tests/forms/` and never send anything to a re
 
 ### What runs on a pull request
 
-GitHub runs the program's tests on Windows, macOS and Linux, both quick Node.js tests, and the app with its own browser. It also builds the full extension and the Windows installer, and tries the installer. The other browser tests don't run there, so please run the ones that fit your change and mention them.
+GitHub runs the program's tests on Windows, macOS and Linux, both quick Node.js tests, and the app with its own browser. It also builds the full extension, the Claude skill and the Windows installer, and tries the installer. The other browser tests don't run there, so please run the ones that fit your change and mention them.
 
 ## What Dossier promises
 

@@ -64,7 +64,7 @@ async function until(check, limit, what) {
     });
     await panel.setViewportSize({ width: 380, height: 900 });
     await panel.goto(`chrome-extension://${extensionId}/companion.html`);
-    const shot = async (name) => process.env.SHOTS && (await panel.screenshot({ path: path.join(process.env.SHOTS, `${name}.png`), fullPage: true }));
+    const shot = async (name) => process.env.SHOTS && (await sleep(300), await panel.screenshot({ path: path.join(process.env.SHOTS, `${name}.png`), fullPage: true }));
 
     // Off until the person accepts the risk.
     await panel.locator("#off").waitFor();
@@ -77,9 +77,13 @@ async function until(check, limit, what) {
 
     // A good job is read, rated and kept, with the people hiring for it.
     await panel.locator("#title", { hasText: "Network Technician" }).waitFor({ timeout: 30000 });
-    await panel.locator("#people li").first().waitFor({ timeout: 30000 });
+    await panel.locator("#hiring", { hasText: "Who is hiring (3)" }).waitFor({ timeout: 30000 });
+    assert.strictEqual(await panel.locator(".view:visible").count(), 1, "one page at a time");
+    await shot("job");
     assert.strictEqual(await panel.locator("#where").innerText(), "Northwind Telecom, Algiers, Algeria");
     assert(Number(await panel.locator("#score").innerText()) >= 65);
+    await panel.locator("#hiring").click();
+    await shot("people");
     const people = await panel.locator("#people li strong").allInnerTexts();
     assert.deepStrictEqual(people, ["Sara Example", "Yacine Sample", "jobs@northwind.example"]);
     assert.match(await panel.locator("#people li").first().innerText(), /Talent Partner at Northwind Telecom/);
@@ -87,19 +91,21 @@ async function until(check, limit, what) {
     await panel.locator("#people li button").first().click();
     await until(async () => (await panel.locator("#words").inputValue()).startsWith("Hi Sara,"), 10000, "for the note");
     assert((await panel.locator("#words").inputValue()).length <= 200);
-    await shot("job");
+    await shot("write");
     await panel.locator("#done").click();
     await panel.locator("#people li", { hasText: "You wrote on" }).waitFor();
+    await panel.locator("#backto").click();
+    assert.strictEqual(await panel.locator(".view:visible").getAttribute("id"), "v-job");
 
     // In the feed, only hiring posts that are on screen.
     await linkedin.goto("https://www.linkedin.com/feed/");
     await panel.locator("#seen li", { hasText: "Junior Network Engineer" }).waitFor({ timeout: 30000 });
     await sleep(3500);
-    const listed = await panel.locator("#seen li").allInnerTexts();
+    const listed = await panel.locator("#seen li").evaluateAll((all) => all.map((li) => [li.querySelector("button > span:last-child").firstChild.data, li.querySelector("small").textContent].join(", ")));
     assert.strictEqual(listed.length, 3, listed.join(" | "));
-    assert(listed.some((t) => t.endsWith("Network Technician, Northwind Telecom") && !t.includes("team")), "said in ordinary words: " + listed.join(" | "));
+    assert(listed.some((t) => t === "Network Technician, Northwind Telecom" && !t.includes("team")), "said in ordinary words: " + listed.join(" | "));
     assert(!listed.join().includes("Job Seeker"), "somebody looking for work is not an opening");
-    await panel.locator("#spotted", { hasText: "Job opening in your feed" }).waitFor();
+    await panel.locator("#spotted", { hasText: "Job opening in your feed" }).locator("visible=true").first().waitFor();
     await shot("spotted");
     // What the reader takes from a company's post and its About page.
     const read = async () => { await linkedin.addScriptTag({ path: path.join(ROOT, "extension", "linkedin.js") }); return linkedin.evaluate(() => readLinkedIn()); };
@@ -118,6 +124,8 @@ async function until(check, limit, what) {
     await panel.locator("#people li", { hasText: "Sara Example" }).waitFor({ timeout: 10000 });
 
     // Turned off, it stops looking.
+    await panel.locator("#settings").click();
+    await shot("settings");
     await panel.locator("#stop").click();
     await panel.locator("#off").waitFor();
     // With sending turned on, a newly kept job gets one note by itself, after a pause the person can stop it in.
@@ -125,6 +133,7 @@ async function until(check, limit, what) {
     await panel.reload();
     await panel.locator("#agree").check();
     await panel.locator("#on").click();
+    await panel.locator("#settings").click();
     await panel.locator("#auto-linkedin").check();
     await panel.locator("#linkedinwarn").waitFor();
     assert.strictEqual(delivered.length, 0);
@@ -159,6 +168,7 @@ async function until(check, limit, what) {
     asked.length = 0;
 
     // From the job page to the note, all by itself.
+    await panel.locator("#settings").click();
     await panel.locator("#stop").click();
     await api("POST", "/api/wipe", { confirm: "delete everything" });
     if (!full) await popup.evaluate((t) => chrome.storage.local.set({ token: t }), (await api("GET", "/api/settings")).token);
@@ -170,6 +180,7 @@ async function until(check, limit, what) {
     await panel.reload();
     await panel.locator("#agree").check();
     await panel.locator("#on").click();
+    await panel.locator("#settings").click();
     await panel.locator("#auto-linkedin").check();
     await linkedin.goto("https://www.linkedin.com/jobs/view/123456/");
     await until(() => delivered.length, 60000, "for the note to go by itself").catch(async (e) => { console.log(await panel.locator("body").innerText(), context.pages().map((p) => p.url())); throw e; });

@@ -11,9 +11,11 @@ import { write } from "./ai.js";
 import { logo, verdict } from "./job-bits.js";
 import { approve, move } from "./moves.js";
 import { resumeTab } from "./resume-tab.js";
+import { interviewTab } from "./interview-tab.js";
+import { payByHour, shortTerms, workingHours } from "./terms.js";
 
 export const READING = ["summary", "post"]; // the tabs that stay chosen from one job to the next
-const TABS = [["summary", "Summary"], ["post", "Post"], ["letter", "Letter"], ["resume", "Resume"], ["notes", "Notes"]];
+const TABS = [["summary", "Summary"], ["post", "Post"], ["letter", "Letter"], ["resume", "Resume"], ["notes", "Notes"], ["interview", "Interview"]];
 const SENT = ["applied", "interview", "offer", "rejected"];
 
 /* opts: tab, back (label and address of the way back), ontab(tab). Returns {job, act(name), close()}. */
@@ -44,7 +46,7 @@ export function jobView(root, id, opts = {}) {
       shortlist: [key("Approve", doApprove), plain("Skip", to("skipped")), link("Open job page")],
       ready: opened ? [key("I've applied", to("applied")), link("Open the form again")] : [link("Open the form", true), plain("I've applied", to("applied"))],
       applied: [plain("Got an interview", to("interview")), plain("They said no", to("rejected")), link("Open job page")],
-      interview: [plain("Got an offer", to("offer")), plain("They said no", to("rejected")), link("Open job page")],
+      interview: [key("Get ready for it", run(() => setTab("interview"))), plain("Got an offer", to("offer")), plain("They said no", to("rejected")), link("Open job page")],
       offer: [link("Open job page")], rejected: [link("Open job page")], skipped: [plain("Put it back", to("inbox")), link("Open job page")],
     }[job.status];
   };
@@ -52,7 +54,7 @@ export function jobView(root, id, opts = {}) {
     ...["inbox", "shortlist", "applied", "interview", "offer", "rejected", "skipped"].filter((s) => s !== job.status).map((s) => ({ label: `Move to ${STAGES[s]}`, onclick: to(s) })), "-",
     { label: "Copy the link", icon: "copy", onclick: () => copy(job.url, "Link copied") }], { align: "end" });
   const drawHead = () => {
-    const facts = [["pin", place(job.location, me.country), job.location], ["clock", kind(job.job_type)], ["calendar", job.posted && "Posted " + age(job.posted).toLowerCase(), day(job.posted)]];
+    const facts = [["pin", place(job.location, me.country), job.location], ["clock", kind(job.job_type)], ["calendar", job.posted && "Posted " + age(job.posted).toLowerCase(), day(job.posted)], ...shortTerms(job)];
     const old = $(".head", box);
     const el = h("header", { class: "head" },
       opts.back && h("a", { class: "backlink", href: opts.back[1] }, icon("back", 18), opts.back[0]),
@@ -69,7 +71,7 @@ export function jobView(root, id, opts = {}) {
     const body = $(".tabbody", box);
     body.className = "tabbody " + tab;
     body.setAttribute("aria-label", TABS.find(([k]) => k === tab)[1]);
-    leave = { post: postTab, summary: summaryTab, letter: letterTab, resume: resumeTab, notes: notesTab }[tab](body, { job, me, id, update: (j) => { job = j; drawHead(); }, reload: load, setTab }) || null;
+    leave = { post: postTab, summary: summaryTab, letter: letterTab, resume: resumeTab, notes: notesTab, interview: interviewTab }[tab](body, { job, me, id, update: (j) => { job = j; drawHead(); }, reload: load, setTab }) || null;
     if (box.parentElement.scrollTop > 260) box.parentElement.scrollTop = $(".tabs", box).offsetTop;
   };
   const keys = (e) => {
@@ -83,7 +85,7 @@ export function jobView(root, id, opts = {}) {
     if (dead || !job || document.querySelector("dialog[open], .menu")) return;
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && job.status === "shortlist") { e.preventDefault(); return doApprove(); }
     if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^[1-5]$/.test(e.key)) setTab(TABS[e.key - 1][0]);
+    if (/^[1-9]$/.test(e.key) && TABS[e.key - 1]) setTab(TABS[e.key - 1][0]);
     if (e.key === "o") { open(job.url, "_blank", "noopener"); openPage(); }
   };
   addEventListener("keydown", press);
@@ -113,9 +115,10 @@ function summaryTab(body, { job, setTab }) {
   const skills = (name, rows, cls) => rows.length > 0 && h("div", { class: "skills " + cls }, h("h4", {}, name), h("ul", {}, rows.map((x) => h("li", {}, x))));
   const says = m.percent == null ? "The post names no skills to compare." : lack.length ? `You have ${m.percent}% of the skills it names. Not in your profile: ${lack.slice(0, 3).join(", ")}${lack.length > 3 ? ` and ${lack.length - 3} more` : ""}.` : "You have every skill it names.";
   const does = list("What you'd do", (b.duties || []).slice(0, 3)), asks = list("What they ask for", (b.needs || []).slice(0, 3));
+  const byHour = payByHour(job);
   swap(body, h("h2", { class: "sr" }, "Summary"),
-    h("dl", { class: "glance" }, h("div", {}, h("dt", {}, "Pay"), h("dd", { class: b.pay ? "" : "none" }, b.pay || "Not in the post")), b.years > 0 && h("div", {}, h("dt", {}, "Experience"), h("dd", {}, count(b.years, "year")))),
-    does, asks,
+    h("dl", { class: "glance" }, h("div", {}, h("dt", {}, "Pay"), h("dd", { class: b.pay || byHour ? "" : "none" }, byHour ? byHour.said : b.pay || "Not in the post", byHour?.more && h("small", {}, byHour.more))), b.years > 0 && h("div", {}, h("dt", {}, "Experience"), h("dd", {}, count(b.years, "year")))),
+    does, asks, workingHours(job),
     !does && !asks && h("p", { class: "quiet" }, job.description ? "The post doesn't list the work or what they ask for. " : "The job site gave no text. ", job.description ? h("button", { class: "link", onclick: guard(() => setTab("post")) }, "Read the post") : "Open the job page to read the post."),
     h("section", { class: "fit" }, h("header", { class: "verdict" }, h("b", {}, job.score), h("div", {}, h("h3", {}, verdict(job.score)), h("p", {}, says))),
       check.length > 0 && h("div", {}, h("h4", {}, "Check first"), h("ul", { class: "says check" }, check.map((r) => h("li", { dir: "auto" }, plainly(r))))),
@@ -128,7 +131,7 @@ function summaryTab(body, { job, setTab }) {
 }
 
 /* Saves a text box by itself. leave() resolves to false when the text couldn't be saved. */
-function autosave(area, saved, store) {
+export function autosave(area, saved, store) {
   let dirty = false;
   const write = async () => {
     keep.drop();

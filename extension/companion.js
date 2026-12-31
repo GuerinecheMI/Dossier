@@ -6,7 +6,22 @@ const $ = (id) => document.getElementById(id);
 const LINKEDIN = { origins: ["https://www.linkedin.com/*"] };
 const LOOK_EVERY = 1500;
 const say = (t) => ($("msg").textContent = t || "");
-const show = (which) => ["pair", "off", "app"].forEach((id) => ($(id).hidden = id !== which));
+const show = (which) => { ["pair", "off", "app"].forEach((id) => ($(id).hidden = id !== which)); $("settings").hidden = which !== "app"; };
+
+// ---------- one page at a time ----------
+const BACK = { job: ["jobs", "All jobs"], people: ["job", "The job"], write: ["people", "Who is hiring"], settings: ["", "Back"] };
+let view = "jobs", before = "jobs";
+function turn(to, byPerson = true) {
+  if (to === "settings" && view !== "settings") before = view;
+  if (to === view) return;
+  view = to;
+  for (const page of document.querySelectorAll(".view")) page.hidden = page.id !== `v-${to}`;
+  $("back").hidden = !BACK[to];
+  if (BACK[to]) $("backto").textContent = BACK[to][1];
+  if (!byPerson) return;
+  scrollTo(0, 0);
+  document.querySelector(`#v-${to} h2`).focus(); // so that a screen reader starts at the top of it
+}
 
 let token = "", liked = 65, timer = 0, last = "", open = null, front = "", offered = ""; // open: the job shown. front: the one on the page
 const seen = new Map(); // address -> the job as read and as rated
@@ -24,6 +39,8 @@ async function call(path, body) {
 const ai = (task) => DossierAI.run(task, (path, body) => call(`ai/${path}`, body));
 const element = (tag, text, more = {}) => Object.assign(document.createElement(tag), { textContent: text, ...more });
 const verdict = (job) => job.fit ?? job.score;
+const band = (n) => (n >= 70 ? "strong" : n >= 55 ? "good" : n >= 40 ? "possible" : "weak");
+const badge = (e, job) => { e.textContent = verdict(job); e.className = `score ${band(verdict(job))}`; return e; };
 const worth = (job) => !job.blocked && job.opening !== false && verdict(job) >= liked;
 
 // ---------- looking ----------
@@ -41,6 +58,7 @@ async function look() {
   if (got.kind === "company") return aboutPage(got);
   offered = "";
   $("watch").textContent = "";
+  if (got.kind === "posts" && front) { front = ""; if (view === "job") turn("jobs", false); } // back in the feed, so back to the list
   for (const job of got.kind === "posts" ? got.posts : [got]) await consider(job, got.kind === "job");
 }
 
@@ -52,7 +70,7 @@ async function consider(job, inFront) {
     known = { ...job, ...(await call("companion/see", job)) };
     seen.set(job.url, known);
     listSeen();
-    if (moved || !open) display(known);
+    if (moved || !open) arrive(known, inFront);
     await judge(job, known);
     if (worth(known) && !known.job_id) await keep(known);
     if (worth(known)) {
@@ -69,7 +87,14 @@ async function consider(job, inFront) {
     known.people = [...known.people, ...more];
     if (known.job_id) { await keep(known); if (worth(known)) queue(known); } else if (open === known) display(known);
   }
-  if (moved && open !== known) display(known);
+  if (moved) arrive(known, true);
+}
+
+// A job that came on screen. A message being written isn't taken away for it.
+function arrive(job, inFront) {
+  if (view === "write") return;
+  display(job);
+  if (inFront && view !== "settings") turn("job", false);
 }
 
 async function judge(job, known) {
@@ -89,23 +114,27 @@ async function keep(job) {
 function display(job) {
   const same = open === job;
   open = job;
-  $("job").hidden = false;
-  if (!same) { $("draft").hidden = true; say(""); }
-  $("score").textContent = verdict(job);
-  $("score").classList.toggle("liked", worth(job));
+  if (!same) { say(""); if (view === "people") turn("job", false); }
+  badge($("score"), job);
+  $("fits").textContent = { strong: "Strong match", good: "Good match", possible: "Possible match", weak: "Weak match" }[band(verdict(job))];
   $("title").textContent = job.title;
   $("where").textContent = [job.company, job.location].filter(Boolean).join(", ");
   $("why").textContent = job.why || "";
-  $("reasons").replaceChildren(...job.reasons.slice(0, 5).map((r) => element("li", `${r.points > 0 ? "+" : ""}${r.points}  ${r.text}`)));
+  $("reasons").replaceChildren(...job.reasons.slice(0, 4).map((r) => {
+    const li = element("li", "", { className: r.points < 0 ? "less" : "" });
+    li.append(element("b", `${r.points > 0 ? "+" : ""}${r.points}`), element("span", r.text));
+    return li;
+  }));
   $("keep").textContent = job.job_id ? "Kept in your Shortlist" : "Keep this job";
   $("keep").disabled = !!job.job_id;
-  $("team").hidden = !job.job_id;
   const people = job.people || [], emails = (job.emails || []).map((e) => (typeof e === "string" ? { address: e } : e));
   const rows = [
     ...people.map((p) => row(p.name, p.role, p.contacted, "Write a message", { url: p.url }, p.name)),
     ...emails.map((e) => row(e.address, e.site ? `Address on ${e.site}` : "Address in the post", e.contacted, "Write an email", { email: e.address }, e.address)),
   ];
   $("people").replaceChildren(...rows);
+  $("hiring").hidden = !job.job_id;
+  $("hiring").textContent = rows.length ? `Who is hiring (${rows.length})` : "Find who is hiring";
   $("noteam").hidden = rows.length > 0;
   $("search").hidden = !job.company;
   $("goto").hidden = job.kind !== "post";
@@ -118,7 +147,7 @@ const target = (job) => job.links?.[0] || job.url;
 function spotted(job) {
   const b = $("spotted");
   b.hidden = false;
-  $("spottedwhat").textContent = `Job opening in your feed: ${job.title}${job.company ? ` at ${job.company}` : ""}`;
+  $("spottedwhat").textContent = `${job.title}${job.company ? ` at ${job.company}` : ""}`;
   b.dataset.url = job.url;
   chrome.notifications?.create(`opening ${target(job)}`, { type: "basic", iconUrl: "icon.png", title: "Job opening spotted",
     message: `${job.title}${job.company ? ` at ${job.company}` : ""}. Click to go to it.` });
@@ -140,8 +169,8 @@ async function lookUp(job, website = "") {
 
 function row(name, role, contacted, label, who, shown) {
   const li = element("li", "");
-  li.append(element("strong", name), element("span", role));
-  if (contacted) li.append(element("span", `You wrote on ${contacted.slice(0, 10)}`));
+  li.append(element("i", name[0].toUpperCase(), { ariaHidden: "true" }), element("strong", name), element("span", role));
+  if (contacted) li.append(element("span", `You wrote on ${contacted.slice(0, 10)}`, { className: "wrote" }));
   const b = element("button", label);
   b.addEventListener("click", () => compose(who, shown).catch((e) => say(e.message)));
   li.append(b);
@@ -150,10 +179,12 @@ function row(name, role, contacted, label, who, shown) {
 
 function listSeen() {
   const jobs = [...seen.values()].sort((a, b) => verdict(b) - verdict(a)).slice(0, 15);
-  $("found").hidden = !jobs.length;
+  $("none").hidden = !!jobs.length;
   $("seen").replaceChildren(...jobs.map((j) => {
-    const li = element("li", ""), b = element("button", `${verdict(j)}  ${j.title}${j.company ? `, ${j.company}` : ""}`);
-    b.addEventListener("click", () => display(j));
+    const li = element("li", ""), b = element("button", ""), what = element("span", j.title);
+    if (j.company) what.append(element("small", j.company));
+    b.append(badge(element("span", ""), j), what);
+    b.addEventListener("click", () => { display(j); turn("job"); });
     li.append(b);
     return li;
   }));
@@ -170,7 +201,7 @@ function offer(person) {
   const b = element("button", `Add ${person.name} to this job`);
   b.addEventListener("click", async () => {
     job.people = [...(job.people || []), { name: person.name, role: person.role, url: person.url }];
-    try { await keep(job); $("watch").textContent = ""; offered = ""; } catch (e) { say(e.message); }
+    try { await keep(job); $("watch").textContent = ""; offered = ""; turn("people"); } catch (e) { say(e.message); }
   });
   $("watch").append(b);
 }
@@ -194,7 +225,7 @@ let writing = null; // {who, draft, kind, edited, job}
 async function compose(who, name) {
   const job = open, got = await call("companion/draft", { job_id: job.job_id, ...who });
   const mine = (writing = { who, draft: got.draft, kind: who.email ? "message" : "note", edited: false, job });
-  $("draft").hidden = false;
+  turn("write");
   $("to").textContent = `To ${name}`;
   $("already").hidden = !got.contacted;
   $("already").textContent = got.contacted ? `You already wrote to them on ${got.contacted.slice(0, 10)}.` : "";
@@ -238,12 +269,15 @@ on("go", async () => {
 on("done", async () => {
   const { job, who } = writing;
   Object.assign(job, await call("companion/sent", { job_id: job.job_id, ...who }));
-  $("draft").hidden = true;
   display(job);
+  turn("people");
 });
+on("hiring", () => turn("people"));
+on("settings", () => turn("settings"));
+on("backto", () => turn(BACK[view][0] || before));
 on("keep", () => keep(open));
 on("goto", () => chrome.tabs.create({ url: target(open) }));
-on("spottedgo", () => { const job = seen.get($("spotted").dataset.url); $("spotted").hidden = true; display(job); return chrome.tabs.create({ url: target(job) }); });
+on("spottedgo", () => { const job = seen.get($("spotted").dataset.url); $("spotted").hidden = true; display(job); turn("job"); return chrome.tabs.create({ url: target(job) }); });
 on("spottedno", () => ($("spotted").hidden = true));
 // Their website if the post links it, else their About page on LinkedIn, which the panel reads once the person is there.
 on("employer", async () => {
@@ -392,6 +426,7 @@ on("stop", async () => {
   await chrome.permissions.remove(LINKEDIN).catch(() => {}); // stays if the person allowed all sites for auto-apply
   $("agree").checked = false;
   $("on").disabled = true;
+  turn("jobs", false);
   show("off");
 });
 on("paired", start);

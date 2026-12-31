@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 0.4 beta, 31 December 2026
 
 - Open a job in your browser, and the extension offers to apply for you there. It sees the Apply button or the form, goes to the form in the same tab and fills it in while you watch: a pointer shows each field, and Stop ends it. The same card saves the job in one click.
 - Auto-apply, Settings has “When you open a job page”: offer to apply, start by itself, or off. Starting by itself works on Greenhouse, Lever, Ashby and Workable.
@@ -13,6 +13,11 @@
 - When no AI is set up, Today, Auto-apply, the letter and the list before sending say so and what that means. Setting one up takes one box, and Dossier offers it once before the first application. Everything still works without one.
 - Nothing is sent before your profile has a name, email, phone, city, country, skills and a job, project or school. Dossier asks for what's missing in one box, along with the questions nearly every form asks.
 - The headline, summary and introduction in your profile are written for you in the first run, from what your profile already says. An AI can write them if you have one. You can change them at any time.
+- The Resume tab scores the resume for the job, says what each part of the score looked at, and suggests better wording. Every suggestion shows the line before and after, and nothing changes until you press Use it. “Tailor with AI” now makes suggestions too, where it used to change the lines at once.
+- Replies: connect your mailbox, and answers to the applications you sent are listed in one place, with what they say: an interview, a no, a test, an offer. Dossier only reads, keeps nothing else, and moves a job only when you press the button. Not for Outlook and Hotmail, which don't allow it, and not in the full extension.
+- Jobs show their pay by the hour, and remote jobs show how many hours of your day you share with the team.
+- An Interview tab for each job: likely questions with what you can say from your own profile, room for your notes, and questions to ask them. It works without AI, and an AI can add questions about that very job.
+- Dossier as a skill for Claude: it finds and scores jobs, tailors resumes and letters, and fills in forms in a browser that Claude can use, with the same job search and fact checks as the app. See [docs/skill.md](docs/skill.md).
 
 ## 0.3 beta, 29 December 2026
 

@@ -289,7 +289,7 @@ def job(*a, **k):
 
 reader.job = job
 
-from app import apply, applyqueue, logos, newcomer, server  # noqa: E402
+from app import apply, applyqueue, logos, newcomer, replies, server  # noqa: E402
 from app.db import RESUME_FILE, Store  # noqa: E402
 
 
@@ -365,6 +365,7 @@ newcomer.practise = practise
 applyqueue._extension = lambda app: {"seen_at": "", "ok": True, "others": bool(getattr(app, "apply_others", False))}  # this is the extension
 newcomer.Watch.start = lambda self: False  # an extension can't look into the downloads folder, so the page asks for the file
 newcomer.sweep = lambda *a, **k: None
+replies.possible = lambda: False  # a browser gives an extension no mail connection
 _api = server.App.api
 
 

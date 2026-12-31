@@ -34,7 +34,7 @@ AI.model = async (what, more = {}) => {
   return got.value;
 };
 
-/* Writes a letter or tailors a resume. Resolves to what changed, or null when there is no AI yet and the person was told. */
+/* Writes a letter, suggests wording for a resume, or thinks of interview questions. Resolves to what changed, or null when there is no AI yet and the person was told. */
 export async function write(kind, id) {
   if (!(await aiReady())) {
     if (state.ai) { if (await ask({ title: "The AI isn't ready yet", text: "The AI you chose isn't ready in this browser. Settings shows what it needs.", ok: "Open Settings" })) go("settings/ai"); return null; }

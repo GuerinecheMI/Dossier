@@ -14,7 +14,7 @@ from .core import score_job
 FOLDERS = ("inbox", "shortlist", "ready", "applied", "interview", "offer", "rejected", "skipped")
 SENT = ("applied", "interview", "offer", "rejected")
 APPLY_STATES = ("queued", "filling", "submitting", "applied", "questions", "needs_you", "unsure")
-PRIVATE = ("token", "token_own", "ai_keys", "mail", "companion_send")  # never in a backup, never taken from one, kept when one is restored
+PRIVATE = ("token", "token_own", "ai_keys", "mail", "companion_send", "mailbox")  # never in a backup, never taken from one, kept when one is restored
 KEPT = PRIVATE + ("companies",)  # the downloaded list of companies is public, but it needn't be in a backup either
 RESUME_FILE = "resume.pdf"  # the PDF uploaded for auto-apply, next to the database
 SENT = ("applied", "interview", "offer", "rejected")
@@ -35,6 +35,10 @@ CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY, job_id INTEGER NOT N
 CREATE INDEX IF NOT EXISTS history_job ON history(job_id, id);
 CREATE TABLE IF NOT EXISTS answers (id INTEGER PRIMARY KEY, question TEXT UNIQUE NOT NULL, answer TEXT DEFAULT '', options TEXT DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS resumes (job_id INTEGER PRIMARY KEY, choices TEXT DEFAULT '{}', frozen TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS offers (job_id INTEGER PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS prep (job_id INTEGER PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS replies (id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL, mid TEXT UNIQUE NOT NULL, at TEXT NOT NULL, sender TEXT DEFAULT '', address TEXT DEFAULT '',
+  subject TEXT DEFAULT '', body TEXT DEFAULT '', kind TEXT DEFAULT 'other', seen INTEGER DEFAULT 0, hidden INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS store (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS applications (
   job_id INTEGER PRIMARY KEY, state TEXT NOT NULL, run TEXT DEFAULT '', reason TEXT DEFAULT '', detail TEXT DEFAULT '',
@@ -46,6 +50,8 @@ TABLES = {
     "history": ["id", "job_id", "at", "what"],
     "answers": ["id", "question", "answer", "options"],
     "resumes": ["job_id", "choices", "frozen"],
+    "prep": ["job_id", "data"],
+    "replies": ["id", "job_id", "mid", "at", "sender", "address", "subject", "body", "kind", "seen", "hidden"],
     "store": ["name", "value"],
     "applications": ["job_id", "state", "run", "reason", "detail", "questions", "url", "attempts", "created_at", "updated_at", "submitted_at"],
 }
@@ -224,8 +230,8 @@ class Store:
         cut = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d")
         with self.lock, self.con:
             self.con.execute("DELETE FROM jobs WHERE status='inbox' AND notes='' AND letter='' AND created_at<? "
-                             "AND id NOT IN (SELECT job_id FROM applications) AND id NOT IN (SELECT job_id FROM resumes)", (cut,))
-            for table in ("history", "resumes"):
+                             "AND id NOT IN (SELECT job_id FROM applications) AND id NOT IN (SELECT job_id FROM resumes) AND id NOT IN (SELECT job_id FROM prep)", (cut,))
+            for table in ("history", "resumes", "offers", "prep", "replies"):
                 self.con.execute(f"DELETE FROM {table} WHERE job_id NOT IN (SELECT id FROM jobs)")
 
     # ----- backup -----
@@ -250,11 +256,12 @@ class Store:
                         raise ValueError("The backup holds an application Dossier can't read")
                     self.con.execute(f"INSERT INTO {table} ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})", [r.get(c) for c in cols])
             self.con.execute("DELETE FROM applications WHERE job_id NOT IN (SELECT id FROM jobs)")
+            self.con.execute("DELETE FROM offers")  # they were about the jobs that were here before
 
     def wipe(self):
         with self.lock:
             with self.con:
-                for table in (*TABLES, "looked", "trails", "pages"):
+                for table in (*TABLES, "looked", "trails", "pages", "offers"):
                     self.con.execute(f"DELETE FROM {table}")
             self.pages = None
             self.con.execute("VACUUM")

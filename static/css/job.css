@@ -67,9 +67,9 @@
 .tabs [aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; background: currentColor; }
 .tabs button:focus-visible { outline-offset: -3px; }
 .tabbody { padding: 28px 38px 80px; }
-.tabbody.resume { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; }
+.tabbody.resume, .tabbody.interview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; }
 @container job (min-width: 860px) {
-  .tabbody.resume { grid-template-columns: minmax(0, 1fr) 320px; gap: 52px; align-items: start; }
+  .tabbody.resume, .tabbody.interview { grid-template-columns: minmax(0, 1fr) 320px; gap: 52px; align-items: start; }
 }
 .text { max-width: 72ch; font-size: 16px; line-height: 1.65; overflow-wrap: anywhere; }
 .text h3 { font-size: 18.5px; margin: 28px 0 8px; } .text > .sr + * { margin-top: 0; }
@@ -84,7 +84,7 @@ mark.lack { background: none; padding: 0; margin: 0; text-decoration: underline 
 .tabbody.summary { display: grid; gap: 30px; max-width: 800px; } .tabbody.summary h3 { font-size: 18.5px; margin-bottom: 10px; }
 .verdict { display: flex; align-items: center; gap: 16px; } .verdict > b { font: 600 44px/1 var(--din); letter-spacing: -.02em; } .tabbody.summary .verdict h3 { font-size: 18.5px; margin: 0; } .verdict p { margin-top: 2px; color: var(--quiet); }
 .fit { display: grid; gap: 20px; border-top: 1px solid var(--line); padding-top: 24px; } .fit h4 { font: 600 15.5px/1.4 var(--din); margin-bottom: 7px; } .glance .none { font-weight: 400; color: var(--quiet); }
-.glance { display: flex; flex-wrap: wrap; gap: 14px 48px; } .glance dt { font-size: 14px; color: var(--quiet); } .glance dd { font: 600 18.5px/1.35 var(--din); }
+.glance { display: flex; flex-wrap: wrap; gap: 14px 48px; } .glance dt { font-size: 14px; color: var(--quiet); } .glance dd { font: 600 18.5px/1.35 var(--din); } .glance small { display: block; font: 400 13.5px/1.45 var(--ui); color: var(--quiet); }
 .says li { position: relative; padding-inline-start: 26px; font-size: 15.5px; line-height: 1.5; } .says li + li { margin-top: 7px; } .says li::before { content: ""; position: absolute; inset-inline-start: 5px; top: .56em; width: 9px; height: 9px; border-radius: 2px; background: var(--c-base); }
 .says.yes li::before { background: var(--c-skill); } .says.check li::before { background: var(--c-check); }
 .skills + .skills { margin-top: 14px; } .skills ~ .quiet { margin-top: 12px; font-size: 14px; }
@@ -119,6 +119,26 @@ mark.lack { background: none; padding: 0; margin: 0; text-decoration: underline 
 .beside { display: grid; gap: 22px; font-size: 15px; } .beside h3 { margin-bottom: 4px; }
 .tips li { padding: 9px 0; border-top: 1px solid var(--line); }
 .picks li { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line); } .picks b { font: 600 15px/1.35 var(--din); } .picks small { display: block; font-size: 13.5px; color: var(--quiet); }
+
+/* ---------- how strong the resume is, and what could be better ---------- */
+.strength { display: grid; gap: 14px; }
+.graded li { padding: 9px 0; border-top: 1px solid var(--line); display: grid; gap: 5px; } .graded li > div:first-child { display: flex; justify-content: space-between; font: 400 14.5px/1.3 var(--din); } .graded .track i { background: var(--c-skill); } .graded small { font-size: 13.5px; line-height: 1.42; color: var(--quiet); }
+.strength > .quiet { font-size: 13.5px; }
+.offers { margin-bottom: 26px; } .offers > .btn { margin-top: 12px; }
+.offers > ul > li { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--line); } .offers > ul { margin-top: 12px; border-bottom: 1px solid var(--line); }
+.offers .about { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; } .offers small { font-size: 13.5px; color: var(--quiet); } .offers .about b { font: 600 15px/1.35 var(--din); }
+.reword { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; } .reword > div { padding: 10px 13px 12px; border-radius: var(--r2); background: var(--well); overflow-wrap: anywhere; } .reword .after { background: var(--hl-skill); } .reword .after small { color: inherit; }
+
+/* ---------- working hours ---------- */
+.worktime .zones { max-width: 560px; } .worktime .big { font: 600 18px/1.3 var(--din); } .worktime .quiet { font-size: 13.5px; overflow-wrap: anywhere; }
+.zones li { padding: 7px 0 9px; display: grid; gap: 4px; font-size: 14.5px; } .zones b { font: 600 15px/1.3 var(--din); } .zones small { font-size: 13.5px; color: var(--quiet); }
+.daybar { position: relative; height: 16px; border-radius: 3px; background: var(--raised); overflow: hidden; } .daybar i { position: absolute; left: calc(var(--a) * 1%); width: calc(var(--n) * 1%); } .daybar .you { top: 0; height: 8px; background: var(--c-base); } .daybar .they { bottom: 0; height: 8px; background: var(--c-kind); }
+
+/* ---------- before an interview ---------- */
+.tabbody.interview section { margin-top: 24px; } .tabbody.interview .beside section { margin-top: 0; } .tabbody.interview .between { gap: 12px; margin-bottom: 4px; }
+.asks { margin-top: 8px; border-bottom: 1px solid var(--line); } .ask summary { display: flex; align-items: center; gap: 12px; padding: 13px 2px; cursor: pointer; list-style: none; font: 600 16px/1.35 var(--din); } .asks > li { border-top: 1px solid var(--line); }
+.ask summary::-webkit-details-marker { display: none; } .ask summary > span:first-child { flex: 1; min-width: 0; } .ask summary .ic { color: var(--quiet); transition: transform .15s; } .ask[open] summary .ic { transform: rotate(180deg); }
+.ask .askbody { padding: 0 2px 18px; display: grid; gap: 12px; } .notable li { position: relative; padding-inline-start: 20px; margin-bottom: 6px; max-width: 72ch; } .notable li::before { content: ""; position: absolute; inset-inline-start: 3px; top: .62em; width: 6px; height: 6px; border-radius: 1px; background: var(--c-skill); }
 
 .tabbody.notes { display: grid; gap: 34px; max-width: 800px; } .between { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
 .history { margin-top: 10px; } .history li { display: grid; grid-template-columns: 118px 1fr; gap: 16px; padding: 9px 0; border-top: 1px solid var(--line); } .history time { font: 400 15px/1.5 var(--din); } .history small { margin-left: 8px; color: var(--quiet); font: inherit; }

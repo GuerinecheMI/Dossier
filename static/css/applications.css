@@ -90,3 +90,16 @@ button.ftab { cursor: pointer; } button.ftab:focus-visible { outline-offset: -3p
 }
 @media (min-width: 561px) and (max-width: 900px) { .appshead .next { order: 4; } }
 @media (max-width: 480px) { .appshead .choice span { font-size: 0; gap: 0; padding: 0 10px; } }
+
+/* ---------- what employers answered ---------- */
+.replylink { text-decoration: none; }
+.replies .acts > .quiet { font-size: 14px; }
+.replies .notice { margin-bottom: 18px; } .replies .notice .link { font-weight: 600; }
+.replies .offer .acts { margin-top: 18px; } .replies .offer .tips { margin-top: 10px; }
+.replylist { background: var(--sheet); border-radius: var(--r3); padding: 4px 26px; margin-top: 18px; }
+.reply { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 16px; padding: 18px 0; align-items: start; } .reply + .reply { border-top: 1px solid var(--line); }
+.reply h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 17px; } .reply h2 a { text-decoration: none; } .reply h2 a:hover { text-decoration: underline; } .reply .between { margin-bottom: 2px; gap: 12px; } .reply time { font-size: 13.5px; flex: none; }
+.reply .quiet { font-size: 14px; } .reply .tag.interview, .reply .tag.offer { background: var(--hl-skill); } .reply .tag.rejected { background: var(--hl-check); } .reply .tag.task { background: var(--hl-title); }
+.mail { margin-top: 6px; } .mail summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; } .mail summary::-webkit-details-marker { display: none; } .mail summary .ic { color: var(--quiet); transition: transform .15s; } .mail[open] summary .ic { transform: rotate(180deg); }
+.mail .body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0; padding: 14px 16px; border-radius: var(--r2); background: var(--well); max-height: 420px; overflow: auto; }
+@media (max-width: 760px) { .replylist { padding: 2px 16px; } .reply { grid-template-columns: auto minmax(0, 1fr); } .reply > .acts { grid-column: 2; } }

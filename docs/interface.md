@@ -26,6 +26,9 @@ approved_at, applied_at, created_at, logo, pay, gist, skills`. `logo` is a path 
 | `POST /api/jobs/<id>/status`, `/approve` | As before. The reply also has `undo`, a token for `/api/undo` |
 | `GET /api/next` | What Start applying would send: `{jobs, total, left, daily, sent_today, on, every_day}`. Approved jobs first, then the shortlist, then the best new ones, with their letters. Changes nothing |
 | `POST /api/start` `{ids, drop, every_day}` | Approves and queues exactly these, in this order, and turns auto-apply on. Returns `{approved, undo}` |
+| `GET /api/jobs/<id>` | Also has `terms`: `{pay, hours}`. `pay` is `{low, high, currency, period, quote, hour: [low, high], week}`. `hours`, for remote jobs, is `{from: "post" or "place", zones: [{name, zone}], band, give, needs, window, quote}`. Each is null when there is nothing to say. The browser works out the overlap, because it knows the person's clock and summer time |
+| `GET /api/jobs/<id>/prep` | `{questions: [{q, group, points, why, note}], ask, ai, has_profile}`. `PUT` with `{q, note}` keeps a note |
+| `/api/replies` | Employers' answers. See [replies.md](replies.md). `GET /api/state` has `replies`, the number of unread ones |
 | `GET /api/suggest` | Job titles, regions and kinds of work that fit the profile |
 | `POST /api/setup/watch`, `GET /api/setup/watch` | Looks for a new LinkedIn PDF in Downloads, for 15 minutes and only after the person asked. `{stop: true}` ends it |
 | `POST /api/practice` | Opens an empty practice copy on another port and returns its `{url}`. It can't see the real data, never sends anything, and is deleted when it's closed or left alone for two hours |
