@@ -43,7 +43,7 @@ The pictures show an invented person and invented companies.
 
 ## Status
 
-Dossier is in beta. The current version is 0.3. Please read this before you rely on it.
+Dossier is in beta. The current version is 0.4. Please read this before you rely on it.
 
 - The automated tests cover scoring, resumes, form filling and sending, on **sample forms only**. No real application has been sent with it yet, so watch the first few closely.
 - In a measurement on 28 December 2026, 81% of 300 random listings led to a form without help. On saved copies of 56 real forms, it filled in 237 of 238 name, contact and resume fields, but only about half of all required fields. The rest were mostly opinions, experience and consent, which are yours to answer.
@@ -52,7 +52,7 @@ Dossier is in beta. The current version is 0.3. Please read this before you rely
 
 ## Install
 
-There are two ways, with the same screens and the same results. A backup from one can be restored in the other.
+There are two ways, with the same screens and the same results. A backup from one can be restored in the other. If you use Claude, there is a third: the [Claude skill](#claude-skill).
 
 | | Full extension | App |
 |---|---|---|
@@ -93,6 +93,12 @@ That's all. To have forms filled in inside your everyday browser instead, open S
 To look around first with invented data, run `python tests/demo.py`.
 
 [Using Dossier](docs/using-dossier.md) explains every screen.
+
+### Claude skill
+
+If you have a [Claude](https://claude.com) account, Claude can do the search with you, in a conversation. It uses Dossier's job search, scores, resumes and fact checks, and does the reading and writing itself. With a browser that Claude can use, it also fills in the forms, and sends one only after your yes.
+
+Get the ZIP named `dossier-skill` from the [releases](https://github.com/GuerinecheMI/Dossier/releases), or make it with `python tools/build_skill.py`, and upload it to Claude as a skill. The steps, and what each Claude plan can do, are in [docs/skill.md](docs/skill.md).
 
 ## Filling in forms
 
@@ -151,6 +157,7 @@ Contributions are welcome, and small ones count: a careers page that isn't read,
 | [LinkedIn companion](docs/companion.md) | What it reads, what it asks the AI, and LinkedIn's rules |
 | [Resumes](docs/resumes.md) | Resumes and job matching |
 | [Replies](docs/replies.md) | Reading employers' answers from the person's own mailbox |
+| [The Claude skill](docs/skill.md) | Using Dossier inside Claude, and how the skill is made |
 | [Interface](docs/interface.md) | Screens, routes and the look |
 
 ## License
