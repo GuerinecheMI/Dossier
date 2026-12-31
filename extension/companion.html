@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="popup.css">
 <link rel="stylesheet" href="companion.css">
 <body>
-<header><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><path d="M4 7.500C4 6.120 5.120 5 6.500 5H12.300C13.100 5 13.850 5.380 14.320 6.020L16.500 9H18.500C23.750 9 28 13.250 28 18.500S23.750 28 18.500 28H6.500C5.120 28 4 26.880 4 25.500Z"/><path class="slot" d="M10.500 15H18.500A3.500 3.500 0 0 1 18.500 22H10.500Z"/></svg><h1>LinkedIn companion</h1></header>
+<header><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><path d="M4 7.500C4 6.120 5.120 5 6.500 5H12.300C13.100 5 13.850 5.380 14.320 6.020L16.500 9H18.500C23.750 9 28 13.250 28 18.500S23.750 28 18.500 28H6.500C5.120 28 4 26.880 4 25.500Z"/><path class="slot" d="M10.500 15H18.500A3.500 3.500 0 0 1 18.500 22H10.500Z"/></svg><h1>LinkedIn companion</h1><button id="settings" hidden>Settings</button></header>
 
 <section id="pair" hidden>
   <p>Pair the extension with Dossier first: press the Dossier icon in the toolbar and enter the code from Settings.</p>
@@ -23,43 +23,51 @@
 
 <div id="app" hidden>
   <p id="watch" role="status"></p>
-  <section id="spotted" hidden>
-    <p id="spottedwhat" role="status"></p>
-    <button id="spottedgo" class="main">Go to it</button>
-    <button id="spottedno">Not now</button>
-  </section>
-  <article id="job" hidden>
-    <div class="head"><span id="score"></span><div><h2 id="title"></h2><p id="where"></p></div></div>
-    <p id="why"></p>
-    <ul id="reasons"></ul>
-    <button id="keep">Keep this job</button>
-    <button id="goto" hidden>Go to the job</button>
-    <button id="employer" hidden>Find their email</button>
-    <p id="searched"></p>
-    <div id="team" hidden>
-      <h3>Who is hiring</h3>
-      <ul id="people"></ul>
-      <p id="noteam" hidden>The post names nobody.</p>
-      <button id="search">Search LinkedIn for their recruiters</button>
-    </div>
-    <div id="draft" hidden>
-      <h3 id="to"></h3>
-      <p id="already" class="warn" hidden></p>
-      <div id="kinds" role="group" aria-label="Which message"><button data-kind="note">Connection note</button><button data-kind="message">Message</button></div>
-      <input id="subject" aria-label="Subject" hidden>
-      <textarea id="words" rows="8" aria-label="Your message"></textarea>
-      <p id="count"></p>
-      <button id="go" class="main"></button>
-      <button id="done">I sent it</button>
-    </div>
-  </article>
   <section id="going" hidden>
     <p id="goingwhat" role="status"></p>
     <button id="cancel">Don't send this one</button>
   </section>
-  <section id="found" hidden><h3>Seen this time</h3><ul id="seen"></ul></section>
+  <nav id="back" hidden><button id="backto"></button></nav>
+
+  <!-- One of these at a time: the jobs, one job, the people hiring for it, a message to one of them. The settings have a button of their own. -->
+  <div class="view" id="v-jobs">
+    <section id="spotted" hidden>
+      <p class="tag">Job opening in your feed</p>
+      <p id="spottedwhat" role="status"></p>
+      <button id="spottedgo" class="main">Go to it</button>
+      <button id="spottedno">Not now</button>
+    </section>
+    <section id="found"><h2 tabindex="-1">Jobs you've seen</h2><p id="none">Browse jobs on LinkedIn. Each one you open shows up here with its score.</p><ul id="seen"></ul></section>
+  </div>
+  <article class="view" id="v-job" hidden>
+    <div class="head"><span id="score" class="score"></span><div><p id="fits"></p><h2 id="title" tabindex="-1"></h2><p id="where"></p></div></div>
+    <p id="why"></p>
+    <ul id="reasons"></ul>
+    <button id="hiring" class="main" hidden></button>
+    <button id="keep">Keep this job</button>
+    <button id="goto" hidden>Go to the job</button>
+  </article>
+  <article class="view" id="v-people" hidden>
+    <h2 tabindex="-1">Who is hiring</h2>
+    <ul id="people"></ul>
+    <p id="noteam" hidden>The post names nobody.</p>
+    <p id="searched"></p>
+    <button id="employer" hidden>Find their email</button>
+    <button id="search">Search LinkedIn for their recruiters</button>
+  </article>
+  <article class="view" id="v-write" hidden>
+    <h2 id="to" tabindex="-1"></h2>
+    <p id="already" class="warn" hidden></p>
+    <div id="kinds" role="group" aria-label="Which message"><button data-kind="note">Connection note</button><button data-kind="message">Message</button></div>
+    <input id="subject" aria-label="Subject" hidden>
+    <textarea id="words" rows="8" aria-label="Your message"></textarea>
+    <p id="count"></p>
+    <button id="go" class="main"></button>
+    <button id="done">I sent it</button>
+  </article>
+  <div class="view" id="v-settings" hidden>
   <section id="sending">
-    <h3>Who sends the messages?</h3>
+    <h2 tabindex="-1">Who sends the messages?</h2>
     <p>You do, unless you tick these. Then Dossier writes to one person about each job it keeps, without asking first.</p>
     <label class="check"><input type="checkbox" id="auto-linkedin"> Send on LinkedIn by itself</label>
     <p class="warn" id="linkedinwarn" hidden>LinkedIn bans this and can restrict or close your account. At most <span id="cap-linkedin"></span> a day.</p>
@@ -82,6 +90,7 @@
     <input id="liked" type="number" min="30" max="100" step="5">
     <button id="stop">Turn the companion off</button>
   </section>
+  </div>
 </div>
 <p id="msg" role="status"></p>
 
